@@ -19,7 +19,8 @@
     "analyze": "pnpm --filter @jackpot/game-engine analyze",
     "simulate": "pnpm --filter @jackpot/game-engine simulate",
     "admin:grant": "pnpm --filter api admin:grant",
-    "admin:revoke": "pnpm --filter api admin:revoke"
+    "admin:revoke": "pnpm --filter api admin:revoke",
+    "admin:reset-mfa": "pnpm --filter api admin:reset-mfa"
   },
   "devDependencies": {
     "turbo": "^2.11.13",

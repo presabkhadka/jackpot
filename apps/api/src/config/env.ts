@@ -28,6 +28,8 @@ export const envSchema = z
     /** Stripe (optional: the credit store is disabled without it). */
     STRIPE_SECRET_KEY: optional(z.string().regex(/^(sk|rk)_/, 'must be a Stripe secret or restricted key')),
     STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith('whsec_')),
+    /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts admin 2FA secrets at rest. */
+    MFA_ENCRYPTION_KEY: optional(z.base64().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64')),
   })
   .transform((env) => ({
     ...env,

@@ -22,7 +22,8 @@
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "admin:grant": "tsx scripts/admin-role.ts grant",
-    "admin:revoke": "tsx scripts/admin-role.ts revoke"
+    "admin:revoke": "tsx scripts/admin-role.ts revoke",
+    "admin:reset-mfa": "tsx scripts/admin-role.ts reset-mfa"
   },
   "dependencies": {
     "@jackpot/game-engine": "workspace:*",

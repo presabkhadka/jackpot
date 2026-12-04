@@ -28,6 +28,10 @@ model User {
   /// A suspended account can't spin or buy credits until an admin lifts it.
   suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz(3)
   suspendedReason String?   @map("suspended_reason") @db.VarChar(200)
+  /// Admin two-factor sign-in: the TOTP seed, AES-GCM encrypted (see SecretBox). Set at setup,
+  /// in use once totpEnabledAt is set.
+  totpSecret      String?   @map("totp_secret") @db.VarChar(255)
+  totpEnabledAt   DateTime? @map("totp_enabled_at") @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

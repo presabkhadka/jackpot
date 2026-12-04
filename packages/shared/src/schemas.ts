@@ -20,6 +20,15 @@ export const loginSchema = z.object({
 });
 export type LoginRequest = z.infer<typeof loginSchema>;
 
+/** A 6-digit code from an authenticator app (spaces allowed, as apps display "123 456"). */
+export const mfaCodeSchema = z.object({
+  code: z
+    .string()
+    .transform((v) => v.replace(/\s/g, ''))
+    .pipe(z.string().regex(/^\d{6}$/, 'Enter the 6-digit code')),
+});
+export type MfaCodeRequest = z.infer<typeof mfaCodeSchema>;
+
 export const spinRequestSchema = z.object({
   betAmount: z.number().int().positive().max(1_000_000),
 });

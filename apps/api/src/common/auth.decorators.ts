@@ -8,6 +8,8 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 export interface AuthedRequest extends Request {
   userId?: string;
   sessionTokenHash?: string;
+  /** This session has passed the admin second factor (TOTP). */
+  sessionMfa?: boolean;
 }
 
 /** The authenticated user's id (set by SessionGuard). */

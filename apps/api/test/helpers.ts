@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { cryptoRandomInt, DEFAULT_GAME_CONFIG, type RandomInt } from '@jackpot/game-engine';
 import type { Redis } from 'ioredis';
 import request from 'supertest';
+import { totp } from '../src/common/totp.js';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/bootstrap.js';
@@ -149,9 +150,16 @@ export async function ledgerMismatches(prisma: PrismaService) {
     HAVING w.balance <> COALESCE(SUM(t.amount), 0)`;
 }
 
-/** Registers a player and makes them an admin (as `pnpm admin:grant` would). */
+/**
+ * Registers a player, makes them an admin (as `pnpm admin:grant` would) and sets up
+ * two-factor sign-in, so the returned agent's session can use admin routes.
+ * `secret` gives codes for later sign-ins: `totp(secret, Date.now() + 30_000)` is a
+ * code not used yet (each code works once).
+ */
 export async function registerAdmin(ctx: TestContext) {
   const p = await registerPlayer(ctx);
   await ctx.prisma.user.update({ where: { id: p.user.id }, data: { role: 'ADMIN' } });
-  return p;
+  const { secret } = (await p.agent.post('/api/v1/auth/mfa/setup').expect(201)).body as { secret: string };
+  await p.agent.post('/api/v1/auth/mfa/enable').send({ code: totp(secret) }).expect(204);
+  return { ...p, secret };
 }

@@ -37,15 +37,24 @@ export class SessionService {
 
   async create(userId: string): Promise<string> {
     const token = randomBytes(32).toString('base64url');
-    await this.redis.set(this.key(SessionService.hash(token)), userId, 'EX', this.ttl);
+    await this.redis.set(this.key(SessionService.hash(token)), JSON.stringify({ u: userId }), 'EX', this.ttl);
     return token;
   }
 
-  /** Returns the user id and slides the expiry, or null for an unknown/expired token. */
-  async resolve(token: string): Promise<{ userId: string; hash: string } | null> {
+  /** Returns the user id (and whether 2FA was passed) and slides the expiry, or null for an unknown/expired token. */
+  async resolve(token: string): Promise<{ userId: string; hash: string; mfa: boolean } | null> {
     const hash = SessionService.hash(token);
-    const userId = await this.redis.getex(this.key(hash), 'EX', this.ttl);
-    return userId ? { userId, hash } : null;
+    const raw = await this.redis.getex(this.key(hash), 'EX', this.ttl);
+    if (!raw) return null;
+    // Sessions created before 2FA existed hold the bare user id.
+    if (!raw.startsWith('{')) return { userId: raw, hash, mfa: false };
+    const value = JSON.parse(raw) as { u: string; m?: boolean };
+    return { userId: value.u, hash, mfa: value.m === true };
+  }
+
+  /** Marks the session as having passed the second factor (keeps its expiry). */
+  async markMfa(hash: string, userId: string): Promise<void> {
+    await this.redis.set(this.key(hash), JSON.stringify({ u: userId, m: true }), 'KEEPTTL', 'XX');
   }
 
   async destroy(hash: string): Promise<void> {

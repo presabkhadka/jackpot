@@ -10,6 +10,8 @@ import type {
   CreditPackInput,
   CreditPackPatch,
   GameAnalysisResult,
+  MfaSetupDto,
+  MfaStatusDto,
   Page,
   PublishResultDto,
   UserDto,
@@ -81,6 +83,10 @@ export const api = {
   login: (email: string, password: string) =>
     send<AuthResponse>('POST', '/auth/login', { email, password }),
   logout: () => send<void>('POST', '/auth/logout'),
+  mfaStatus: () => request<MfaStatusDto>('/auth/mfa'),
+  mfaSetup: () => send<MfaSetupDto>('POST', '/auth/mfa/setup'),
+  mfaEnable: (code: string) => send<void>('POST', '/auth/mfa/enable', { code }),
+  mfaVerify: (code: string) => send<void>('POST', '/auth/mfa/verify', { code }),
   me: () => request<UserDto & { balance: number }>('/player/me'),
   overview: () => request<AdminOverviewDto>('/admin/overview'),
   packs: () => request<AdminCreditPackDto[]>('/admin/credit-packs'),
@@ -132,6 +138,7 @@ export const api = {
 
 export const keys = {
   me: ['me'] as const,
+  mfa: ['mfa'] as const,
   overview: ['overview'] as const,
   packs: ['packs'] as const,
   game: (slug: string) => ['game', slug] as const,

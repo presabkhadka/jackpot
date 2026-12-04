@@ -31,7 +31,8 @@ export default function LoginPage() {
         return;
       }
       queryClient.clear();
-      router.replace('/');
+      // Second step: the authenticator code (or first-time 2FA setup).
+      router.replace('/mfa');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Sign-in failed.');
     } finally {

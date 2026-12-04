@@ -49,12 +49,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: keys.me, queryFn: api.me });
+  const mfa = useQuery({
+    queryKey: keys.mfa,
+    queryFn: api.mfaStatus,
+    enabled: me.data?.role === 'ADMIN',
+  });
 
   const unauthenticated =
     me.error instanceof ApiError && me.error.status === 401;
+  // Admin pages need a session that has passed two-factor sign-in.
+  const needsMfa = mfa.data !== undefined && !mfa.data.verified;
   useEffect(() => {
     if (unauthenticated) router.replace('/login');
-  }, [unauthenticated, router]);
+    else if (needsMfa) router.replace('/mfa');
+  }, [unauthenticated, needsMfa, router]);
 
   async function logout() {
     await api.logout().catch(() => undefined);
@@ -62,7 +70,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   }
 
-  if (me.isPending || unauthenticated) {
+  if (
+    me.isPending ||
+    unauthenticated ||
+    (me.data?.role === 'ADMIN' && (mfa.isPending || needsMfa))
+  ) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Skeleton className="h-8 w-48" />

@@ -148,6 +148,11 @@ export type ApiErrorCode =
   | 'INVALID_GAME_CONFIG'
   | 'SLUG_TAKEN'
   | 'ACCOUNT_SUSPENDED'
+  | 'ACCOUNT_LOCKED'
+  | 'MFA_REQUIRED'
+  | 'MFA_SETUP_REQUIRED'
+  | 'MFA_ALREADY_ENABLED'
+  | 'INVALID_MFA_CODE'
   | 'INTERNAL_ERROR';
 
 export interface ApiError {
@@ -155,6 +160,24 @@ export interface ApiError {
   code: ApiErrorCode;
   message: string;
   details?: unknown;
+}
+
+// ---------- Admin two-factor sign-in ----------
+
+export interface MfaStatusDto {
+  /** Admin accounts must use two-factor sign-in for the admin panel. */
+  required: boolean;
+  /** An authenticator app is set up for this account. */
+  enrolled: boolean;
+  /** This session has passed a code. */
+  verified: boolean;
+}
+
+export interface MfaSetupDto {
+  /** Base32 secret, for typing into the app by hand. */
+  secret: string;
+  /** otpauth:// URI to show as a QR code. */
+  otpauthUrl: string;
 }
 
 // ---------- Sign-in providers ----------

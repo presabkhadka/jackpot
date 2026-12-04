@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
+import { createHash } from 'node:crypto';
 import type { AuthResponse, LoginRequest, RegisterRequest, UserDto } from '@jackpot/shared';
 import { ApiException } from '../../common/api-exception.js';
 import { isUniqueViolation, PrismaService } from '../../database/prisma.service.js';
@@ -8,6 +9,7 @@ import { WalletService } from '../wallet/wallet.service.js';
 import { toCredits } from '../../common/credits.js';
 import type { Env } from '../../config/env.js';
 import type { UserRole } from '../../generated/prisma/client.js';
+import { AttemptLimiter, LOGIN_POLICY } from './attempt-limiter.js';
 
 // argon2id with OWASP-recommended parameters (19 MiB, 2 iterations).
 const HASH_OPTIONS = { type: argon2.argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
@@ -25,6 +27,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly wallets: WalletService,
     private readonly config: ConfigService<Env, true>,
+    private readonly limiter: AttemptLimiter,
   ) {
     this.dummyHash = argon2.hash('not-a-real-password', HASH_OPTIONS);
   }
@@ -50,6 +53,19 @@ export class AuthService {
   }
 
   async login(input: LoginRequest): Promise<AuthResponse & { userId: string }> {
+    const lockId = createHash('sha256').update(input.email).digest('hex');
+    await this.limiter.assertOpen('login', lockId, LOGIN_POLICY);
+    try {
+      const result = await this.checkPassword(input);
+      await this.limiter.reset('login', lockId);
+      return result;
+    } catch (error) {
+      if (error instanceof ApiException && error.code === 'INVALID_CREDENTIALS') await this.limiter.fail('login', lockId, LOGIN_POLICY);
+      throw error;
+    }
+  }
+
+  private async checkPassword(input: LoginRequest): Promise<AuthResponse & { userId: string }> {
     const user = await this.prisma.user.findUnique({ where: { email: input.email }, include: { wallet: true } });
     // Google-only accounts have no password: verify against the dummy hash so they fail the same way.
     const valid = await argon2.verify(user?.passwordHash ?? (await this.dummyHash), input.password);

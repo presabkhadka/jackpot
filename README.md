@@ -170,6 +170,17 @@ http://localhost:3001. Sign in with an account that has the `ADMIN` role. Roles 
 from the command line: `pnpm admin:grant <email>` / `pnpm admin:revoke <email>`. The API checks
 the role on every `/admin` request and writes every change to an append-only audit log.
 
+Admin routes also need **two-factor sign-in** (TOTP, any authenticator app). After the password,
+the admin panel asks for a 6-digit code; the first time, it shows a QR code to set the app up. The
+API refuses `/admin` requests from sessions that haven't passed a code, so a stolen password alone
+can't change packs or publish a game. Each code works once, 5 wrong codes lock 2FA for 15 minutes,
+and the secrets are encrypted at rest with `MFA_ENCRYPTION_KEY`. Lost phone:
+`pnpm admin:reset-mfa <email>`, and the admin sets it up again at their next sign-in. Playing the
+game never needs a code.
+
+Password sign-in is also limited per account: 10 wrong passwords for an email lock it for 15
+minutes, whichever IPs they come from (on top of the per-IP rate limit).
+
 - **Game config**: symbols, reel weights, prizes (in the order players see them), bets and reel
   timing. Every edit is analyzed exactly (RTP, hit frequency, volatility, odds per prize).
   Publishing creates a new immutable version; it is refused at 99% RTP or more. Any earlier version

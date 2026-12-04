@@ -21,6 +21,7 @@ export class SessionGuard implements CanActivate {
     if (session) {
       req.userId = session.userId;
       req.sessionTokenHash = session.hash;
+      req.sessionMfa = session.mfa;
     }
     if (isPublic || session) return true;
     throw new ApiException(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Please log in');
