@@ -447,8 +447,6 @@ export function SlotMachine({
               </div>
             </div>
           </div>
-
-          <CoinPile />
         </div>
 
         {/* Side pull lever (desktop) */}
@@ -497,31 +495,6 @@ function Led({ label, value }: { label: string; value: string }) {
       <span className="font-mono text-mono-md tabular-nums text-gold drop-shadow-[0_0_6px_rgba(255,210,63,0.7)]">
         {value}
       </span>
-    </div>
-  );
-}
-
-/** Decorative pile of gold coins spilling out under the cabinet. */
-function CoinPile() {
-  const stacks = [3, 5, 2, 6, 4, 7, 3, 5, 2, 4];
-  return (
-    <div
-      className="pointer-events-none relative -mt-3 flex items-end justify-center gap-1 sm:gap-2"
-      aria-hidden="true"
-    >
-      {stacks.map((h, i) => (
-        <div
-          key={i}
-          className={`flex-col-reverse ${i % 3 === 0 ? 'hidden sm:flex' : 'flex'}`}
-        >
-          {Array.from({ length: h }, (_, j) => (
-            <div
-              key={j}
-              className="-mt-2 h-3.5 w-9 rounded-[50%] border border-[#9a5a00] bg-gradient-to-b from-[#fff2a8] via-[#ffd23f] to-[#c98a12] shadow-[0_1px_0_#7a4500] sm:w-11"
-            />
-          ))}
-        </div>
-      ))}
     </div>
   );
 }
