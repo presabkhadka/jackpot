@@ -115,6 +115,11 @@ export const api = {
     request<Page<AdminPlayerDto>>(
       `/admin/players${page(undefined, { q, page: String(pageNo), pageSize: String(pageSize) })}`,
     ),
+  unsuspend: (userId: string) =>
+    send<void>(
+      'POST',
+      `/admin/players/${encodeURIComponent(userId)}/unsuspend`,
+    ),
   transactions: (q: string, pageNo: number, pageSize: number, type: string) =>
     request<AdminTransactionsPage>(
       `/admin/transactions${page(undefined, { q, page: String(pageNo), pageSize: String(pageSize), type })}`,

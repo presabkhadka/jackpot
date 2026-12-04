@@ -12,3 +12,11 @@ export class ApiException extends HttpException {
     super(message, status);
   }
 }
+
+/** The account was suspended (chargeback, or refunded credits already spent): no spins, no purchases. */
+export const accountSuspended = () =>
+  new ApiException(
+    HttpStatus.FORBIDDEN,
+    'ACCOUNT_SUSPENDED',
+    'Your account is suspended because a payment was refunded or disputed. Please contact support.',
+  );

@@ -1,14 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  createTestApp,
-  ledgerMismatches,
-  OUTCOMES,
-  registerPlayer,
-  resetData,
-  signedStripeEvent,
-  spin,
-  type TestContext,
-} from './helpers.js';
+import { createTestApp, ledgerMismatches, OUTCOMES, registerAdmin, registerPlayer, resetData, signedStripeEvent, spin, type TestContext } from './helpers.js';
 
 // This file runs the API as production does: players start with zero credits.
 vi.hoisted(() => {
@@ -70,8 +61,22 @@ describe('credits & payments (integration)', () => {
       expect(res.body).toEqual({
         enabled: true,
         packs: [
-          { id: 'starter', name: 'Starter', credits: 500, priceCents: 499, currency: 'usd', badge: null },
-          { id: 'player', name: 'Player', credits: 1200, priceCents: 999, currency: 'usd', badge: 'Popular' },
+          {
+            id: 'starter',
+            name: 'Starter',
+            credits: 500,
+            priceCents: 499,
+            currency: 'usd',
+            badge: null,
+          },
+          {
+            id: 'player',
+            name: 'Player',
+            credits: 1200,
+            priceCents: 999,
+            currency: 'usd',
+            badge: 'Popular',
+          },
         ],
       });
     });
@@ -83,7 +88,10 @@ describe('credits & payments (integration)', () => {
     it('rejects unknown and archived packs', async () => {
       const { agent } = await registerPlayer(ctx);
       expect((await agent.post('/api/v1/payments/checkout').send({ packId: 'free-money' }).expect(422)).body.code).toBe('INVALID_PACK');
-      await ctx.prisma.creditPack.update({ where: { slug: 'player' }, data: { active: false } });
+      await ctx.prisma.creditPack.update({
+        where: { slug: 'player' },
+        data: { active: false },
+      });
       expect((await agent.post('/api/v1/payments/checkout').send({ packId: 'player' }).expect(422)).body.code).toBe('INVALID_PACK');
     });
 
@@ -100,7 +108,13 @@ describe('credits & payments (integration)', () => {
         successUrl: `http://localhost:3000/?purchase=${purchaseId}`,
       });
       const purchase = (await agent.get(`/api/v1/payments/purchases/${purchaseId}`).expect(200)).body;
-      expect(purchase).toMatchObject({ id: purchaseId, packId: 'starter', credits: 500, priceCents: 499, status: 'PENDING' });
+      expect(purchase).toMatchObject({
+        id: purchaseId,
+        packId: 'starter',
+        credits: 500,
+        priceCents: 499,
+        status: 'PENDING',
+      });
       expect((await agent.get('/api/v1/wallet')).body.balance).toBe(0);
     });
 
@@ -108,7 +122,9 @@ describe('credits & payments (integration)', () => {
       const { agent } = await registerPlayer(ctx);
       ctx.stripe.fail = true;
       expect((await agent.post('/api/v1/payments/checkout').send({ packId: 'starter' }).expect(502)).body.code).toBe('PAYMENTS_UNAVAILABLE');
-      expect(await ctx.prisma.purchase.findFirstOrThrow()).toMatchObject({ status: 'FAILED' });
+      expect(await ctx.prisma.purchase.findFirstOrThrow()).toMatchObject({
+        status: 'FAILED',
+      });
     });
 
     it("hides other players' purchases", async () => {
@@ -129,7 +145,12 @@ describe('credits & payments (integration)', () => {
       expect((await agent.get('/api/v1/wallet')).body.balance).toBe(500);
       expect((await agent.get(`/api/v1/payments/purchases/${purchaseId}`)).body).toMatchObject({ status: 'COMPLETED' });
       expect((await agent.get('/api/v1/wallet/transactions')).body.items).toEqual([
-        expect.objectContaining({ type: 'PURCHASE', amount: 500, balanceAfter: 500, referenceId: purchaseId }),
+        expect.objectContaining({
+          type: 'PURCHASE',
+          amount: 500,
+          balanceAfter: 500,
+          referenceId: purchaseId,
+        }),
       ]);
 
       ctx.rng.force(...OUTCOMES.lose);
@@ -142,15 +163,18 @@ describe('credits & payments (integration)', () => {
       const { agent } = await registerPlayer(ctx);
       const { purchaseId } = await buy(agent);
       const { payload, header } = signedStripeEvent('checkout.session.completed', session(purchaseId));
-      const send = () =>
-        ctx.http().post('/api/v1/payments/webhook').set('Stripe-Signature', header).set('Content-Type', 'application/json').send(payload);
+      const send = () => ctx.http().post('/api/v1/payments/webhook').set('Stripe-Signature', header).set('Content-Type', 'application/json').send(payload);
 
       const results = await Promise.all(Array.from({ length: 8 }, send));
       expect(results.map((r) => r.status)).toEqual(Array(8).fill(200));
       await send().expect(200);
 
       expect((await agent.get('/api/v1/wallet')).body.balance).toBe(500);
-      expect(await ctx.prisma.walletTransaction.count({ where: { type: 'PURCHASE' } })).toBe(1);
+      expect(
+        await ctx.prisma.walletTransaction.count({
+          where: { type: 'PURCHASE' },
+        }),
+      ).toBe(1);
     });
 
     it('rejects events with a bad or missing signature', async () => {
@@ -204,16 +228,180 @@ describe('credits & payments (integration)', () => {
 
     it('ignores events for unknown purchases and unrelated event types', async () => {
       await deliver('checkout.session.completed', session(randomUUID())).expect(200);
-      await deliver('customer.created', { id: 'cus_1', object: 'customer' }).expect(200);
+      await deliver('customer.created', {
+        id: 'cus_1',
+        object: 'customer',
+      }).expect(200);
       expect(await ctx.prisma.walletTransaction.count()).toBe(0);
     });
 
     it('keeps the price the player saw even if the pack changes before payment', async () => {
       const { agent } = await registerPlayer(ctx);
       const { purchaseId } = await buy(agent);
-      await ctx.prisma.creditPack.update({ where: { slug: 'starter' }, data: { credits: 10n, priceCents: 9999 } });
+      await ctx.prisma.creditPack.update({
+        where: { slug: 'starter' },
+        data: { credits: 10n, priceCents: 9999 },
+      });
       await deliver('checkout.session.completed', session(purchaseId)).expect(200);
       expect((await agent.get('/api/v1/wallet')).body.balance).toBe(500);
+    });
+  });
+
+  describe('refunds and chargebacks', () => {
+    /** A player who bought the 500-credit starter pack, paid with payment intent `pi_<purchaseId>`. */
+    async function paidPlayer() {
+      const player = await registerPlayer(ctx);
+      const { purchaseId } = await buy(player.agent);
+      const pi = `pi_${purchaseId}`;
+      await deliver('checkout.session.completed', session(purchaseId, { payment_intent: pi })).expect(200);
+      expect((await player.agent.get('/api/v1/wallet')).body.balance).toBe(500);
+      return { ...player, purchaseId, pi };
+    }
+    const charge = (pi: string, over: Record<string, unknown> = {}) => ({
+      id: `ch_${pi}`,
+      object: 'charge',
+      payment_intent: pi,
+      amount: 499,
+      amount_refunded: 499,
+      refunded: true,
+      metadata: {},
+      ...over,
+    });
+    const dispute = (pi: string) => ({
+      id: `dp_${pi}`,
+      object: 'dispute',
+      payment_intent: pi,
+      charge: `ch_${pi}`,
+      reason: 'fraudulent',
+      metadata: {},
+    });
+    const purchaseStatus = async (id: string) => (await ctx.prisma.purchase.findUniqueOrThrow({ where: { id } })).status;
+    const suspended = async (id: string) => (await ctx.prisma.user.findUniqueOrThrow({ where: { id } })).suspendedAt !== null;
+
+    it('takes the credits back on a full refund; the player stays active', async () => {
+      const { agent, user, purchaseId, pi } = await paidPlayer();
+      await deliver('charge.refunded', charge(pi)).expect(200);
+
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(0);
+      expect(await purchaseStatus(purchaseId)).toBe('REFUNDED');
+      expect((await agent.get('/api/v1/wallet/transactions')).body.items[0]).toMatchObject({
+        type: 'PURCHASE_REVERSAL',
+        amount: -500,
+        balanceAfter: 0,
+        referenceId: purchaseId,
+      });
+      expect(await suspended(user.id)).toBe(false);
+      expect(await ledgerMismatches(ctx.prisma)).toEqual([]);
+    });
+
+    it('takes back what is left and suspends when the refunded credits were already spent', async () => {
+      const { agent, user, pi } = await paidPlayer();
+      ctx.rng.force(...OUTCOMES.lose);
+      await spin(agent, 100).expect(201);
+      ctx.rng.force(...OUTCOMES.lose);
+      await spin(agent, 100).expect(201); // 300 left of the 500 bought
+
+      await deliver('charge.refunded', charge(pi)).expect(200);
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(0);
+      expect(await suspended(user.id)).toBe(true);
+
+      const res = await spin(agent, 1).expect(403);
+      expect(res.body.code).toBe('ACCOUNT_SUSPENDED');
+      expect((await agent.post('/api/v1/payments/checkout').send({ packId: 'starter' }).expect(403)).body.code).toBe('ACCOUNT_SUSPENDED');
+      expect(await ledgerMismatches(ctx.prisma)).toEqual([]);
+    });
+
+    it('takes the credits back and suspends on a chargeback, even with nothing spent', async () => {
+      const { agent, user, purchaseId, pi } = await paidPlayer();
+      await deliver('charge.dispute.created', dispute(pi)).expect(200);
+
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(0);
+      expect(await purchaseStatus(purchaseId)).toBe('DISPUTED');
+      const u = await ctx.prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+      });
+      expect(u.suspendedReason).toMatch(/Chargeback.*fraudulent/);
+    });
+
+    it('reverses exactly once when the event is delivered repeatedly and concurrently', async () => {
+      const { agent, pi } = await paidPlayer();
+      // Give the player more credits than the purchase, so a double reversal would show.
+      const second = await buy(agent);
+      await deliver(
+        'checkout.session.completed',
+        session(second.purchaseId, {
+          payment_intent: `pi_${second.purchaseId}`,
+        }),
+      ).expect(200);
+      const { payload, header } = signedStripeEvent('charge.refunded', charge(pi));
+      const send = () =>
+        ctx.http().post('/api/v1/payments/webhook').set('Stripe-Signature', header).set('Content-Type', 'application/json').send(payload).expect(200);
+      await Promise.all([send(), send(), send()]);
+      await send();
+
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(500);
+      expect(
+        await ctx.prisma.walletTransaction.count({
+          where: { type: 'PURCHASE_REVERSAL' },
+        }),
+      ).toBe(1);
+      expect(await ledgerMismatches(ctx.prisma)).toEqual([]);
+    });
+
+    it('never credits a purchase that was refunded or disputed before it was fulfilled', async () => {
+      const { agent, user } = await registerPlayer(ctx);
+      const { purchaseId } = await buy(agent);
+      const pi = `pi_${purchaseId}`;
+      await deliver('charge.dispute.created', {
+        ...dispute(pi),
+        metadata: { purchaseId },
+      }).expect(200);
+      await deliver('checkout.session.completed', session(purchaseId, { payment_intent: pi })).expect(200);
+
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(0);
+      expect(await purchaseStatus(purchaseId)).toBe('DISPUTED');
+      expect(await suspended(user.id)).toBe(true);
+      expect(await ctx.prisma.walletTransaction.count()).toBe(0);
+    });
+
+    it('leaves credits alone on a partial refund and ignores unknown payments', async () => {
+      const { agent, user, purchaseId, pi } = await paidPlayer();
+      await deliver('charge.refunded', charge(pi, { amount_refunded: 100, refunded: false })).expect(200);
+      await deliver('charge.refunded', charge('pi_unknown')).expect(200);
+      await deliver('charge.dispute.created', dispute('pi_unknown')).expect(200);
+
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(500);
+      expect(await purchaseStatus(purchaseId)).toBe('COMPLETED');
+      expect(await suspended(user.id)).toBe(false);
+    });
+
+    it('lets an admin lift a suspension, audited; the reversed credits stay reversed', async () => {
+      const { agent, user, pi } = await paidPlayer();
+      await deliver('charge.dispute.created', dispute(pi)).expect(200);
+      await agent.post(`/api/v1/admin/players/${user.id}/unsuspend`).expect(403);
+
+      const admin = await registerAdmin(ctx);
+      const players = await admin.agent.get('/api/v1/admin/players').query({ q: user.username }).expect(200);
+      expect(players.body.items[0]).toMatchObject({
+        suspendedReason: expect.stringMatching(/Chargeback/),
+      });
+
+      await admin.agent.post(`/api/v1/admin/players/${user.id}/unsuspend`).expect(204);
+      expect(await suspended(user.id)).toBe(false);
+      expect(
+        await ctx.prisma.adminAuditLog.count({
+          where: { action: 'player.unsuspend', entityId: user.id },
+        }),
+      ).toBe(1);
+      expect((await agent.get('/api/v1/wallet')).body.balance).toBe(0);
+      expect((await spin(agent, 1).expect(422)).body.code).toBe('INSUFFICIENT_CREDITS');
+    });
+
+    it('allows a completed purchase to be reversed once, and nothing after that', async () => {
+      const { purchaseId, pi } = await paidPlayer();
+      await deliver('charge.refunded', charge(pi)).expect(200);
+      await expect(ctx.prisma.$executeRaw`UPDATE purchases SET status = 'COMPLETED' WHERE id = ${purchaseId}::uuid`).rejects.toThrow(/is final/);
+      await expect(ctx.prisma.$executeRaw`UPDATE purchases SET status = 'DISPUTED' WHERE id = ${purchaseId}::uuid`).rejects.toThrow(/is final/);
     });
   });
 
@@ -222,7 +410,9 @@ describe('credits & payments (integration)', () => {
       const { agent, user } = await registerPlayer(ctx);
       const { purchaseId } = await buy(agent);
       await deliver('checkout.session.completed', session(purchaseId)).expect(200);
-      const wallet = await ctx.prisma.wallet.findUniqueOrThrow({ where: { userId: user.id } });
+      const wallet = await ctx.prisma.wallet.findUniqueOrThrow({
+        where: { userId: user.id },
+      });
       return { wallet, purchaseId };
     }
 
@@ -231,7 +421,13 @@ describe('credits & payments (integration)', () => {
       await expect(ctx.prisma.$executeRaw`UPDATE wallets SET balance = balance + 100 WHERE id = ${wallet.id}::uuid`).rejects.toThrow(
         /does not match its ledger/,
       );
-      expect((await ctx.prisma.wallet.findUniqueOrThrow({ where: { id: wallet.id } })).balance).toBe(500n);
+      expect(
+        (
+          await ctx.prisma.wallet.findUniqueOrThrow({
+            where: { id: wallet.id },
+          })
+        ).balance,
+      ).toBe(500n);
     });
 
     it('rejects a ledger row without the matching balance change', async () => {

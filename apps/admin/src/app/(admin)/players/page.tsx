@@ -2,10 +2,17 @@
 
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { TablePager } from '@/components/admin/TablePager';
 import { TableSearch } from '@/components/admin/TableSearch';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -38,6 +45,15 @@ function Players() {
     queryKey: keys.players(view.q, view.page, view.pageSize),
     queryFn: () => api.players(view.q, view.page, view.pageSize),
     placeholderData: keepPreviousData,
+  });
+  const queryClient = useQueryClient();
+  const unsuspend = useMutation({
+    mutationFn: (p: { id: string; username: string }) => api.unsuspend(p.id),
+    onSuccess: (_, p) => {
+      toast.success(`${p.username} can play and buy credits again`);
+      void queryClient.invalidateQueries({ queryKey: ['players'] });
+    },
+    onError: (e) => toast.error(e.message),
   });
   const data = players.data;
   const rows = data?.items ?? [];
@@ -97,8 +113,35 @@ function Players() {
                       {p.username}
                     </Link>
                     {p.role === 'ADMIN' && <Badge>Admin</Badge>}
+                    {p.suspendedAt && (
+                      <Badge variant="destructive">Suspended</Badge>
+                    )}
                   </div>
                   <div className="text-xs text-muted-foreground">{p.email}</div>
+                  {p.suspendedAt && (
+                    <div className="mt-1 flex max-w-xs flex-wrap items-center gap-2 text-xs text-destructive">
+                      <span>
+                        {p.suspendedReason ?? 'Suspended'} ·{' '}
+                        {when(p.suspendedAt)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-xs"
+                        disabled={unsuspend.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Lift the suspension on ${p.username}? Credits already taken back stay taken.`,
+                            )
+                          )
+                            unsuspend.mutate(p);
+                        }}
+                      >
+                        Lift suspension
+                      </Button>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell>
                   {p.google ? (

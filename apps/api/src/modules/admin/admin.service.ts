@@ -83,6 +83,38 @@ export class AdminService {
     });
   }
 
+  /** Lifts a suspension (e.g. the player repaid, or the dispute was won). Credits taken back stay taken. */
+  async unsuspendPlayer(adminId: string, userId: string): Promise<void> {
+    const before = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { suspendedAt: true, suspendedReason: true },
+    });
+    if (!before) {
+      throw new ApiException(
+        HttpStatus.NOT_FOUND,
+        'NOT_FOUND',
+        'Player not found',
+      );
+    }
+    if (!before.suspendedAt) return;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { suspendedAt: null, suspendedReason: null },
+      });
+      await tx.adminAuditLog.create({
+        data: {
+          id: uuidv7(),
+          adminId,
+          action: 'player.unsuspend',
+          entityType: 'user',
+          entityId: userId,
+          before: snapshot(before),
+        },
+      });
+    });
+  }
+
   async auditLog(query: AdminPageQuery): Promise<Page<AuditEntryDto>> {
     // Search runs in the database (case-insensitive): action, target type/id, or the admin's name.
     const contains = { contains: query.q, mode: 'insensitive' } as const;
@@ -621,6 +653,8 @@ export class AdminService {
           net: toCredits(t.paid - t.bet),
           purchases: u._count.purchases,
           google: u._count.oauthAccounts > 0,
+          suspendedAt: u.suspendedAt?.toISOString() ?? null,
+          suspendedReason: u.suspendedReason,
           createdAt: u.createdAt.toISOString(),
         };
       }),

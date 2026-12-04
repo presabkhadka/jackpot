@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { cryptoRandomInt, isAllowedBet, playSpin, type RandomInt } from '@jackpot/game-engine';
 import type { Paginated, PaginationQuery, SpinDto } from '@jackpot/shared';
 import type { Redis } from 'ioredis';
-import { ApiException } from '../../common/api-exception.js';
+import { ApiException, accountSuspended } from '../../common/api-exception.js';
 import { toCredits } from '../../common/credits.js';
 import { uuidv7 } from '../../common/uuidv7.js';
 import { isUniqueViolation, PrismaService } from '../../database/prisma.service.js';
@@ -49,6 +49,12 @@ export class SpinsService {
   async spin(cmd: SpinCommand): Promise<SpinDto> {
     const replay = await this.findReplay(cmd);
     if (replay) return replay;
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: cmd.userId },
+      select: { suspendedAt: true },
+    });
+    if (user?.suspendedAt) throw accountSuspended();
 
     const playable = await this.games.getPlayable(cmd.gameIdOrSlug);
     if (!isAllowedBet(playable.config, cmd.betAmount)) {
@@ -139,7 +145,9 @@ export class SpinsService {
   }
 
   async get(userId: string, spinId: string): Promise<SpinDto> {
-    const spin = await this.prisma.spin.findFirst({ where: { id: spinId, userId } });
+    const spin = await this.prisma.spin.findFirst({
+      where: { id: spinId, userId },
+    });
     if (!spin) throw new ApiException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Spin not found');
     return this.toDto(spin);
   }
@@ -153,7 +161,12 @@ export class SpinsService {
     let dto: SpinDto | null = cached ? (JSON.parse(cached) as SpinDto) : null;
     if (!dto) {
       const spin = await this.prisma.spin.findUnique({
-        where: { userId_idempotencyKey: { userId: cmd.userId, idempotencyKey: cmd.idempotencyKey } },
+        where: {
+          userId_idempotencyKey: {
+            userId: cmd.userId,
+            idempotencyKey: cmd.idempotencyKey,
+          },
+        },
       });
       if (!spin) return null;
       dto = await this.toDto(spin);

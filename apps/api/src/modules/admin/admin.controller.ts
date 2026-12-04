@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -18,6 +19,7 @@ import {
   creditPackPatchSchema,
   gameConfigDraftSchema,
   publishGameSchema,
+  uuidParamSchema,
   type AdminCreditPackDto,
   type AdminGameDto,
   type AdminOverviewDto,
@@ -124,6 +126,15 @@ export class AdminController {
     @Query({ schema: adminPlayersQuerySchema }) query: AdminPlayersQuery,
   ): Promise<Page<AdminPlayerDto>> {
     return this.admin.listPlayers(query);
+  }
+
+  @Post('players/:userId/unsuspend')
+  @HttpCode(204)
+  unsuspend(
+    @CurrentUserId() adminId: string,
+    @Param('userId', { schema: uuidParamSchema }) userId: string,
+  ): Promise<void> {
+    return this.admin.unsuspendPlayer(adminId, userId);
   }
 
   @Get('transactions')

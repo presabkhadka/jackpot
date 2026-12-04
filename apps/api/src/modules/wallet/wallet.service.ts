@@ -24,7 +24,9 @@ export class WalletService {
   constructor(private readonly prisma: PrismaService) {}
 
   async open(tx: Tx, userId: string, initialCredits: bigint) {
-    const wallet = await tx.wallet.create({ data: { userId, balance: initialCredits } });
+    const wallet = await tx.wallet.create({
+      data: { userId, balance: initialCredits },
+    });
     // An empty wallet has no ledger rows (the ledger never records zero amounts).
     if (initialCredits === 0n) return wallet;
     await tx.walletTransaction.create({
@@ -61,6 +63,27 @@ export class WalletService {
     return { walletId: row.id, balance: row.balance };
   }
 
+  /**
+   * Takes back up to `entry.amount`, never below zero: for reversing a purchase
+   * whose credits may already be spent. Returns how much was actually taken
+   * (no ledger row when that is 0, since the ledger never records zero amounts).
+   */
+  async debitUpTo(tx: Tx, userId: string, entry: LedgerEntry): Promise<{ walletId: string; taken: bigint; balance: bigint }> {
+    this.assertPositive(entry.amount);
+    const rows = await tx.$queryRaw<Array<{ id: string; balance: bigint; taken: bigint }>>`
+      WITH w AS (SELECT "id", "balance" FROM "wallets" WHERE "user_id" = ${userId}::uuid FOR UPDATE)
+      UPDATE "wallets"
+         SET "balance" = "wallets"."balance" - LEAST(w."balance", ${entry.amount}),
+             "updated_at" = CASE WHEN w."balance" > 0 THEN now() ELSE "wallets"."updated_at" END
+        FROM w
+       WHERE "wallets"."id" = w."id"
+   RETURNING "wallets"."id", "wallets"."balance", LEAST(w."balance", ${entry.amount}) AS "taken"`;
+    const row = rows[0];
+    if (!row) throw new Error(`wallet for user ${userId} not found`);
+    if (row.taken > 0n) await this.record(tx, row.id, -row.taken, row.balance, entry);
+    return { walletId: row.id, taken: row.taken, balance: row.balance };
+  }
+
   async credit(tx: Tx, walletId: string, entry: LedgerEntry): Promise<{ walletId: string; balance: bigint }> {
     this.assertPositive(entry.amount);
     const rows = await tx.$queryRaw<Array<{ balance: bigint }>>`
@@ -77,12 +100,18 @@ export class WalletService {
   async getForUser(userId: string): Promise<WalletDto> {
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
     if (!wallet) throw new ApiException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Wallet not found');
-    return { balance: toCredits(wallet.balance), updatedAt: wallet.updatedAt.toISOString() };
+    return {
+      balance: toCredits(wallet.balance),
+      updatedAt: wallet.updatedAt.toISOString(),
+    };
   }
 
   async listTransactions(userId: string, page: PaginationQuery): Promise<Paginated<WalletTransactionDto>> {
     const rows = await this.prisma.walletTransaction.findMany({
-      where: { wallet: { userId }, ...(page.cursor ? { id: { lt: page.cursor } } : {}) },
+      where: {
+        wallet: { userId },
+        ...(page.cursor ? { id: { lt: page.cursor } } : {}),
+      },
       orderBy: { id: 'desc' },
       take: page.limit + 1,
     });

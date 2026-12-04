@@ -39,6 +39,7 @@ const TYPE_LABEL: Record<WalletTransactionType, string> = {
   SPIN_DEDUCTION: 'Bet',
   SPIN_REWARD: 'Win',
   PURCHASE: 'Purchase',
+  PURCHASE_REVERSAL: 'Purchase reversed',
   ADMIN_ADJUSTMENT: 'Admin adjustment',
   INITIAL_CREDIT: 'Starting credit',
   DAILY_REWARD: 'Daily reward',
@@ -164,9 +165,11 @@ function Transactions() {
                     variant={
                       t.type === 'PURCHASE'
                         ? 'default'
-                        : t.type === 'ADMIN_ADJUSTMENT'
-                          ? 'outline'
-                          : 'secondary'
+                        : t.type === 'PURCHASE_REVERSAL'
+                          ? 'destructive'
+                          : t.type === 'ADMIN_ADJUSTMENT'
+                            ? 'outline'
+                            : 'secondary'
                     }
                   >
                     {TYPE_LABEL[t.type]}

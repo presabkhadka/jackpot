@@ -143,18 +143,26 @@ someone pre-register a victim's email); the player is told to log in with their 
 
 1. Set `STRIPE_SECRET_KEY` (test mode `sk_test_…`) in `apps/api/.env`.
 2. Forward webhooks locally: `stripe listen --forward-to localhost:4000/api/v1/payments/webhook`,
-   and put the `whsec_…` it prints in `STRIPE_WEBHOOK_SECRET`.
+   and put the `whsec_…` it prints in `STRIPE_WEBHOOK_SECRET`. In production, subscribe the webhook
+   endpoint to `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded` and
+   `charge.dispute.created`.
 3. Pay with a test card such as `4242 4242 4242 4242`.
 
 The store sends players to Stripe Checkout. Credits are added **only** by the signed webhook
 (`checkout.session.completed` / `async_payment_succeeded`), exactly once per purchase, after the
 amount and currency are checked against the order. Packs live in the `credit_packs` table and are
 edited in the admin panel; each purchase keeps a snapshot of the credits and price it was sold at.
-Refunds and chargebacks are not handled yet.
+Refunds and chargebacks take the credits back. A full refund (`charge.refunded`) or a chargeback
+(`charge.dispute.created`) reverses the purchase once, writing a `PURCHASE_REVERSAL` ledger row for
+as many of its credits as the wallet still holds (never below zero). The account is **suspended**
+(no spins, no purchases) after any chargeback, and after a refund whose credits were already spent.
+An admin can lift a suspension on the Players page (audited); credits taken back stay taken. A
+partial refund leaves the credits alone and is only logged.
 
 Credit safety is also enforced in the database: a deferred constraint trigger rejects any
 transaction that leaves a wallet balance different from the sum of its ledger, purchases are final
-once they leave PENDING, and spins debit with a conditional update, so nobody plays without credits.
+once they leave PENDING (except a completed purchase may be reversed once), and spins debit with a conditional update, so nobody plays without credits.
 
 ## Admin panel (`apps/admin`)
 

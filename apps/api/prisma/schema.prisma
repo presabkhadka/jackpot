@@ -24,6 +24,10 @@ model User {
   role         UserRole @default(PLAYER)
   /// Null for accounts that only sign in with an OAuth provider.
   passwordHash String?  @map("password_hash")
+  /// Set when a payment was disputed (chargeback) or credits could not be clawed back.
+  /// A suspended account can't spin or buy credits until an admin lifts it.
+  suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz(3)
+  suspendedReason String?   @map("suspended_reason") @db.VarChar(200)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -58,6 +62,8 @@ enum WalletTransactionType {
   DAILY_REWARD
   ADMIN_ADJUSTMENT
   PURCHASE
+  /// Credits taken back after the payment was refunded or disputed.
+  PURCHASE_REVERSAL
 }
 
 /// Immutable ledger: a trigger rejects UPDATE and DELETE.
@@ -181,6 +187,10 @@ enum PurchaseStatus {
   COMPLETED
   FAILED
   EXPIRED
+  /// Refunded in full after it was completed; the credits were taken back.
+  REFUNDED
+  /// The cardholder disputed the payment (chargeback); credits taken back, account suspended.
+  DISPUTED
 }
 
 /// A credit-pack order paid through Stripe Checkout. Credits are added to the wallet
@@ -202,6 +212,7 @@ model Purchase {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId, id(sort: Desc)])
+  @@index([stripePaymentIntentId])
   @@map("purchases")
 }
 

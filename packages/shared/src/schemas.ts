@@ -102,6 +102,7 @@ export const WALLET_TRANSACTION_TYPES = [
   'DAILY_REWARD',
   'ADMIN_ADJUSTMENT',
   'PURCHASE',
+  'PURCHASE_REVERSAL',
 ] as const;
 /** Admin Transactions page: search by player name/email, optional type filter. */
 export const adminTransactionsQuerySchema = adminPageQuerySchema.extend({

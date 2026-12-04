@@ -41,7 +41,8 @@ export type WalletTransactionType =
   | 'SPIN_REWARD'
   | 'DAILY_REWARD'
   | 'ADMIN_ADJUSTMENT'
-  | 'PURCHASE';
+  | 'PURCHASE'
+  | 'PURCHASE_REVERSAL';
 
 export interface WalletTransactionDto {
   id: string;
@@ -146,6 +147,7 @@ export type ApiErrorCode =
   | 'FORBIDDEN'
   | 'INVALID_GAME_CONFIG'
   | 'SLUG_TAKEN'
+  | 'ACCOUNT_SUSPENDED'
   | 'INTERNAL_ERROR';
 
 export interface ApiError {
@@ -195,7 +197,7 @@ export interface CheckoutResponse {
   url: string;
 }
 
-export type PurchaseStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'EXPIRED';
+export type PurchaseStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'EXPIRED' | 'REFUNDED' | 'DISPUTED';
 
 export interface PurchaseDto {
   id: string;
@@ -310,6 +312,9 @@ export interface AdminPlayerDto {
   net: number;
   purchases: number;
   google: boolean;
+  /** Set while the account is suspended (after a chargeback or an unrecoverable refund). */
+  suspendedAt: string | null;
+  suspendedReason: string | null;
   createdAt: string;
 }
 
