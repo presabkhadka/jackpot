@@ -75,6 +75,16 @@ Without the refund and dispute events, refunded or charged-back credits are neve
 - Keep `MFA_ENCRYPTION_KEY` with your other secrets. If it's lost or changed, existing 2FA setups
   stop working, and every admin must be reset with `admin:reset-mfa`.
 
+## Security headers
+
+- **Game and admin:** both Next.js apps send `Content-Security-Policy: frame-ancestors 'none'`,
+  `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy and COOP. In production they also
+  send HSTS. Other sites can't frame the game to trick players into clicking SPIN or BUY.
+- **API:** sends helmet's headers. In production it also sends a `default-src 'none'` CSP, since it
+  only returns JSON and redirects.
+- **Not yet:** a full script-source CSP for the Next.js apps. That needs per-request nonces, so add
+  it if you load third-party scripts.
+
 ## Deploying
 
 1. `pnpm install --frozen-lockfile && pnpm build`

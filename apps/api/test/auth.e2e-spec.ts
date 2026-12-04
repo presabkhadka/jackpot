@@ -9,6 +9,14 @@ describe('auth & player (integration)', () => {
   beforeEach(() => resetData(ctx));
   afterAll(() => ctx.app.close());
 
+  it('sends security headers and no framework fingerprint', async () => {
+    const res = await ctx.http().get('/api/v1/health');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
   it('registers a player with initial credits recorded in the ledger', async () => {
     const agent = request.agent(ctx.app.getHttpServer());
     const res = await agent
