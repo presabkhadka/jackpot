@@ -1,0 +1,652 @@
+@import 'tailwindcss';
+
+/* Design tokens: stitch_retro_fruit_arcade_machine/fruit_machine_arcade_design_system.md */
+@theme {
+  --color-deep-charcoal: #101014;
+  --color-dark-navy: #171923;
+  --color-almost-black: #09090c;
+  --color-warm-gold: #ffc857;
+  --color-rich-amber: #f5a623;
+  --color-deep-red: #d83a3a;
+  --color-cherry-red: #ff4545;
+  --color-fruit-green: #55b96a;
+  --color-fruit-orange: #f59e32;
+  --color-surface: #170a04;
+  --color-on-surface: #f0effe;
+  --color-on-surface-variant: #e8cfa0;
+  --color-surface-container-lowest: #1c0d05;
+  --color-surface-container: #2f1709;
+  --color-surface-container-high: #4a2610;
+  --color-primary: #ffd23f;
+  --color-on-primary: #261900;
+  --color-secondary: #ff4a2e;
+  --color-on-secondary: #2a0018;
+  --color-success: #5cf07a;
+  --color-on-success: #002109;
+  --color-error: #ff5449;
+  --color-on-error: #410002;
+  --color-outline: #d9a650;
+  --color-outline-variant: #6e4419;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+
+  --font-display: var(--font-press-start), ui-monospace, monospace;
+  --font-label: var(--font-press-start), ui-monospace, monospace;
+  --font-body: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-headline: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-marquee: var(--font-bungee), var(--font-press-start), sans-serif;
+
+  --text-display-lg: 34px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: 1px;
+  --text-display-lg-mobile: 22px;
+  --text-display-lg-mobile--line-height: 30px;
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 30px;
+  --text-headline-lg--font-weight: 700;
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-headline-md--font-weight: 700;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--font-weight: 600;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--font-weight: 600;
+  --text-label-sm: 10px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.8px;
+  --text-mono-lg: 24px;
+  --text-mono-lg--line-height: 28px;
+  --text-mono-lg--font-weight: 700;
+  --text-mono-md: 16px;
+  --text-mono-md--line-height: 22px;
+  --text-mono-md--font-weight: 600;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Vegas skin */
+  --color-plum: #2f1709;
+  --color-plum-deep: #170a04;
+  --color-casino-red: #e8262e;
+  --color-casino-red-deep: #8f0d14;
+  --color-cream: #fff3c4;
+  --color-gold: #ffd23f;
+  --color-gold-deep: #e8a317;
+  --color-maroon: #4a0d0d;
+
+  --ease-button-press: cubic-bezier(0.2, 0, 0, 1);
+  --ease-reel-lock: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html,
+body {
+  background: var(--color-plum-deep);
+  color: var(--color-on-surface);
+  font-family: var(--font-body);
+}
+
+/* ---------- Stage: warm casino lighting with bokeh ---------- */
+
+.stage-bg {
+  background:
+    radial-gradient(
+      circle at 10% 20%,
+      rgb(255 200 110 / 0.22) 0 2.2%,
+      transparent 2.7%
+    ),
+    radial-gradient(
+      circle at 88% 14%,
+      rgb(255 220 140 / 0.2) 0 3%,
+      transparent 3.5%
+    ),
+    radial-gradient(
+      circle at 93% 64%,
+      rgb(255 180 90 / 0.16) 0 2%,
+      transparent 2.5%
+    ),
+    radial-gradient(
+      circle at 5% 74%,
+      rgb(255 190 100 / 0.18) 0 3.2%,
+      transparent 3.7%
+    ),
+    radial-gradient(
+      circle at 68% 90%,
+      rgb(255 210 63 / 0.12) 0 2%,
+      transparent 2.5%
+    ),
+    radial-gradient(ellipse 65% 55% at 50% 28%, #7a4a1c 0%, transparent 70%),
+    radial-gradient(ellipse 90% 70% at 50% 110%, #a8551555 0%, transparent 60%),
+    linear-gradient(180deg, #4a2c12 0%, #2c180a 55%, #170a04 100%);
+  background-attachment: fixed;
+}
+
+/* Gold text with a hot edge, for marquee titles. */
+.gold-text {
+  background: linear-gradient(
+    180deg,
+    #fff6c4 0%,
+    #ffd23f 45%,
+    #f59e0b 75%,
+    #c96f00 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #7a1040)
+    drop-shadow(0 0 10px rgb(255 210 63 / 0.45));
+}
+
+/* ---------- Cabinet ---------- */
+
+/* Polished gold rim around everything. */
+.gold-rim {
+  background: linear-gradient(
+    135deg,
+    #fff2a8 0%,
+    #ffcc33 18%,
+    #b8740a 40%,
+    #ffe27a 58%,
+    #c98a12 80%,
+    #fff0a0 100%
+  );
+  box-shadow:
+    0 0 0 1px #5c2a00,
+    0 0 28px rgb(255 79 184 / 0.55),
+    0 0 70px rgb(224 33 138 / 0.35),
+    0 30px 60px rgb(0 0 0 / 0.65);
+}
+.gold-rim-lit {
+  box-shadow:
+    0 0 0 1px #5c2a00,
+    0 0 36px rgb(255 210 63 / 0.85),
+    0 0 90px rgb(255 79 184 / 0.6),
+    0 30px 60px rgb(0 0 0 / 0.65);
+}
+
+/* Polished gold cabinet body (orange-gold bevel). */
+.gold-cabinet {
+  background:
+    linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0.25),
+      transparent 8%,
+      transparent 92%,
+      rgb(0 0 0 / 0.25)
+    ),
+    linear-gradient(180deg, #ffd96a 0%, #f2a51f 35%, #d97a0b 70%, #b85d06 100%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.55),
+    inset 0 -4px 10px rgb(90 40 0 / 0.5),
+    0 0 0 2px #7a3e02,
+    0 0 40px rgb(255 170 40 / 0.45),
+    0 30px 60px rgb(0 0 0 / 0.6);
+}
+.gold-cabinet-lit {
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.55),
+    inset 0 -4px 10px rgb(90 40 0 / 0.5),
+    0 0 0 2px #7a3e02,
+    0 0 70px rgb(255 210 63 / 0.85),
+    0 30px 60px rgb(0 0 0 / 0.6);
+}
+
+/* Dark lacquered panels set into the cabinet (marquee arch, deck, belly). */
+.vegas-inset,
+.arch-panel {
+  background: radial-gradient(
+    ellipse 90% 80% at 50% 30%,
+    #4a1d0a 0%,
+    #2a0f05 60%,
+    #1a0803 100%
+  );
+  box-shadow:
+    inset 0 3px 10px rgb(0 0 0 / 0.65),
+    inset 0 -1px 0 rgb(255 220 150 / 0.12),
+    0 1px 0 rgb(255 240 200 / 0.4);
+}
+
+/* Chunky bevelled gold block letters ("FRUITS"). */
+.marquee-gold {
+  font-family: var(--font-bungee), var(--font-display), sans-serif;
+  background: linear-gradient(
+    180deg,
+    #fffbe0 0%,
+    #ffe066 30%,
+    #f5a623 55%,
+    #b36b00 56%,
+    #ffd23f 80%,
+    #fff1a8 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #6b3400) drop-shadow(0 4px 0 #3a1c00)
+    drop-shadow(0 0 12px rgb(255 190 60 / 0.55));
+}
+
+/* Red script word in the marquee ("Super"). */
+.script-red {
+  font-family: var(--font-script), cursive;
+  color: #ff3b30;
+  text-shadow:
+    0 2px 0 #fff2c0,
+    0 3px 0 #8f0d14,
+    0 0 14px rgb(255 60 40 / 0.6);
+}
+
+/* Neon gold sign on the JACKPOT plate. */
+.neon-gold {
+  color: #ffe38a;
+  text-shadow:
+    0 0 4px #ffd23f,
+    0 0 12px #ffb300,
+    0 0 26px rgb(255 160 0 / 0.7);
+}
+@keyframes neon-flicker {
+  0%,
+  92%,
+  100% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 0.55;
+  }
+  96% {
+    opacity: 1;
+  }
+  97% {
+    opacity: 0.7;
+  }
+}
+.neon-flicker {
+  animation: neon-flicker 4s linear infinite;
+}
+.jackpot-plate {
+  background: linear-gradient(180deg, #2a2a30 0%, #111114 50%, #1d1d22 100%);
+  box-shadow:
+    inset 0 2px 6px rgb(0 0 0 / 0.8),
+    inset 0 -1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 2px #7a3e02;
+}
+@keyframes chevron-run {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.chevron {
+  animation: chevron-run 1.2s ease-in-out infinite;
+}
+
+/* Chasing marquee bulbs. */
+@keyframes bulb-chase {
+  0%,
+  100% {
+    background: radial-gradient(
+      circle at 35% 35%,
+      #fffbe6,
+      #ffd23f 55%,
+      #c98a12
+    );
+    box-shadow: 0 0 8px 2px rgb(255 210 63 / 0.9);
+  }
+  50% {
+    background: radial-gradient(circle at 35% 35%, #8a5a2a, #5a3010 70%);
+    box-shadow: none;
+  }
+}
+.bulb {
+  border-radius: 9999px;
+  animation: bulb-chase 1.2s steps(1, end) infinite;
+}
+.bulb:nth-child(odd) {
+  animation-delay: -0.6s;
+}
+.bulbs-fast .bulb {
+  animation-duration: 0.36s;
+}
+.bulbs-fast .bulb:nth-child(odd) {
+  animation-delay: -0.18s;
+}
+
+/* ---------- Reels ---------- */
+
+.reel-window {
+  background: linear-gradient(180deg, #2a1206 0%, #120703 100%);
+  box-shadow:
+    inset 0 6px 14px rgb(0 0 0 / 0.8),
+    inset 0 -6px 14px rgb(0 0 0 / 0.8);
+}
+
+/* One reel: a polished golden drum, lit from the front, curving away top and bottom. */
+.drum {
+  /* Height of one symbol cell (h-24 / sm:h-32); the window is two cells tall. */
+  --cell: 6rem;
+  contain: paint;
+  background: linear-gradient(
+    90deg,
+    #c98a2a 0%,
+    #ffe9a8 22%,
+    #fff6d6 50%,
+    #ffe9a8 78%,
+    #c98a2a 100%
+  );
+}
+@media (min-width: 40rem) {
+  .drum {
+    --cell: 8rem;
+  }
+}
+.drum-shade {
+  background: linear-gradient(
+    180deg,
+    rgb(60 25 0 / 0.85) 0%,
+    rgb(120 60 0 / 0.35) 18%,
+    transparent 36%,
+    transparent 64%,
+    rgb(120 60 0 / 0.35) 82%,
+    rgb(60 25 0 / 0.85) 100%
+  );
+}
+/* Specular stripe across the drum's face. */
+.drum-gloss {
+  background: linear-gradient(
+    180deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.35) 44%,
+    transparent 52%
+  );
+}
+.drum-win {
+  background:
+    radial-gradient(
+      ellipse 60% 38% at 50% 50%,
+      rgb(255 255 235 / 0.95),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 90% 70% at 50% 50%,
+      rgb(255 196 40 / 0.85),
+      rgb(255 150 0 / 0.35) 75%
+    );
+  animation: drum-win-glow 900ms ease-in-out infinite alternate;
+}
+@keyframes drum-win-glow {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A winning reel: lit gold frame that pulses. Losing reels on the same spin dim. */
+.reel-lit {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    0 0 0 3px #ffd23f,
+    0 0 22px 6px rgb(255 200 40 / 0.9);
+  animation: reel-lit 900ms ease-in-out infinite alternate;
+}
+@keyframes reel-lit {
+  from {
+    box-shadow:
+      0 0 0 3px #ffd23f,
+      0 0 14px 3px rgb(255 200 40 / 0.8);
+  }
+  to {
+    box-shadow:
+      0 0 0 4px #fff3b0,
+      0 0 28px 9px rgb(255 190 30 / 0.95),
+      0 0 60px 16px rgb(255 140 0 / 0.45);
+  }
+}
+.reel-unlit {
+  filter: brightness(0.62) saturate(0.55);
+  transition: filter 300ms ease;
+}
+
+/* Red arrow pointers on the win line. */
+.pointer-red {
+  background: linear-gradient(180deg, #ff6b5e 0%, #e8262e 50%, #8f0d14 100%);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.5));
+}
+
+/* Small symbol plates (auth screen). */
+.tile {
+  background: linear-gradient(
+    90deg,
+    #c98a2a 0%,
+    #ffe9a8 30%,
+    #fff6d6 50%,
+    #ffe9a8 70%,
+    #c98a2a 100%
+  );
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.6),
+    inset 0 -3px 6px rgb(120 60 0 / 0.45);
+}
+.tile-win {
+  background: radial-gradient(
+    ellipse 80% 70% at 50% 35%,
+    #fff6c4 0%,
+    #ffd23f 40%,
+    #f59e0b 80%,
+    #c46a00 100%
+  );
+  box-shadow: 0 0 18px rgb(255 210 63 / 0.85);
+}
+
+/*
+ * A reel's strip: three copies of the symbol cycle. Reel.tsx sets its transform
+ * every frame (on the compositor: no style or paint work). Before that script
+ * runs (server render), --reel-pos puts the result on the line: cell k is
+ * centred when translateY = cell * (0.5 - n - k), with --reel-n = n.
+ */
+.reel-strip {
+  transform: translate3d(
+    0,
+    calc(var(--cell) * (0.5 - var(--reel-n) - var(--reel-pos))),
+    0
+  );
+  will-change: transform;
+  backface-visibility: hidden;
+}
+/* Fixed motion blur while at speed; set once per spin, never animated. */
+.reel-blur {
+  filter: blur(1.2px);
+}
+
+@keyframes win-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+.win-pulse {
+  animation: win-pop 700ms ease-in-out infinite;
+}
+
+/* ---------- Controls ---------- */
+
+/* Glossy SPIN dome: red rim, gold candy cap, deep lip. */
+.spin-dome {
+  background:
+    radial-gradient(
+      ellipse 70% 45% at 50% 18%,
+      rgb(255 255 255 / 0.85),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #ffe36e 0%, #ffbf1f 50%, #f08c00 100%);
+  box-shadow:
+    inset 0 -6px 10px rgb(150 60 0 / 0.45),
+    0 7px 0 #8f0d14,
+    0 12px 24px rgb(0 0 0 / 0.6),
+    0 0 24px rgb(255 210 63 / 0.55);
+  transition:
+    transform 80ms var(--ease-button-press),
+    box-shadow 80ms var(--ease-button-press);
+}
+.spin-dome:not(:disabled) {
+  animation: spin-invite 1.8s ease-in-out infinite;
+}
+@keyframes spin-invite {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.12);
+  }
+}
+.spin-dome:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow:
+    inset 0 -3px 6px rgb(150 60 0 / 0.45),
+    0 2px 0 #8f0d14,
+    0 5px 10px rgb(0 0 0 / 0.6);
+}
+.spin-dome-pressed {
+  background: linear-gradient(180deg, #7a4a2a 0%, #4a2a14 100%);
+  transform: translateY(5px);
+  box-shadow:
+    inset 0 3px 6px rgb(0 0 0 / 0.5),
+    0 2px 0 #2a1206,
+    0 5px 10px rgb(0 0 0 / 0.55);
+}
+
+/* Square candy keys (bet -/+). */
+.mech-key {
+  background: linear-gradient(180deg, #ff6b5e 0%, #d81f27 55%, #a3121a 100%);
+  border-bottom-width: 4px;
+  border-bottom-color: #5c070b;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  transition: transform 80ms var(--ease-button-press);
+}
+.mech-key:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+.mech-key:disabled {
+  background: linear-gradient(180deg, #6e4a32 0%, #4a2e1c 100%);
+  border-bottom-color: #2a170b;
+}
+
+/* Lever. */
+.lever-ball {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #ffc9c4 0%,
+    #ff3b30 45%,
+    #8f0d14 100%
+  );
+  box-shadow:
+    0 6px 14px rgb(0 0 0 / 0.6),
+    0 0 16px rgb(255 59 48 / 0.6);
+}
+.lever-rod {
+  background: linear-gradient(90deg, #8a5a10 0%, #fff0a0 45%, #c98a12 100%);
+}
+/* The arm pivots on the hub's center (32px below the arm). Pulled, it swings
+   through the hub and points down; it stays down until the reels settle. */
+.lever-arm {
+  transform-origin: 50% calc(100% + 32px);
+  transition: transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1); /* spring back up */
+}
+.lever-pulled {
+  transform: scaleY(-1);
+  transition: transform 220ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+/* ---------- Panels around the machine ---------- */
+
+.panel {
+  background: linear-gradient(
+    180deg,
+    rgb(74 34 12 / 0.94) 0%,
+    rgb(36 15 5 / 0.96) 100%
+  );
+  border: 1px solid rgb(255 210 63 / 0.4);
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 200 / 0.15),
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    0 18px 40px rgb(0 0 0 / 0.45);
+}
+.panel-row {
+  background: linear-gradient(180deg, #5c1a12 0%, #3d0f0a 100%);
+  border: 1px solid rgb(255 190 120 / 0.22);
+}
+
+/* ---------- Win celebration: falling coins ---------- */
+
+@keyframes coin-fall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(110vh) rotate(540deg);
+    opacity: 1;
+  }
+}
+.coin {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #fff6c4 0%,
+    #ffd23f 40%,
+    #e8a317 75%,
+    #9a5a00 100%
+  );
+  box-shadow:
+    inset 0 0 0 2px #c98a12,
+    0 2px 6px rgb(0 0 0 / 0.4);
+  animation: coin-fall linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-lit,
+  .drum-win,
+  .win-pulse,
+  .bulb,
+  .neon-flicker,
+  .chevron,
+  .spin-dome:not(:disabled) {
+    animation: none;
+  }
+  .coin {
+    display: none;
+  }
+  .lever-arm,
+  .spin-dome,
+  .mech-key {
+    transition: none;
+  }
+}
