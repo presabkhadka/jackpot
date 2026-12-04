@@ -123,6 +123,10 @@ competing for the same credits and forced failures after the debit.
 
 ## Configuration
 
+Going to production: see [docs/PRODUCTION.md](docs/PRODUCTION.md). With `NODE_ENV=production` the
+API refuses to start on unsafe settings (http origins, the admin panel on the game's hostname,
+missing webhook secret, no 2FA encryption key, unset `TRUST_PROXY_HOPS`).
+
 See `apps/api/.env.example` for every variable. Key ones: `DATABASE_URL`, `REDIS_URL`,
 `WEB_ORIGIN` (CORS origin for the web app), `INITIAL_CREDITS` (default **0**: no free credits),
 `SESSION_TTL_SECONDS`, `COOKIE_SECURE` (defaults to on in production), `SPIN_RATE_LIMIT_PER_SECOND`,

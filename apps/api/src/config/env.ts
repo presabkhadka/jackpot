@@ -20,8 +20,14 @@ export const envSchema = z
     COOKIE_SECURE: bool.optional(),
     SPIN_RATE_LIMIT_PER_SECOND: z.coerce.number().int().positive().default(5),
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
-    /** Number of reverse proxies in front of the API (for client IPs used in rate limiting). */
-    TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
+    /**
+     * How many hops of X-Forwarded-For to trust, so rate limits see the real client IP: the
+     * number of proxies / load balancers in front of the Next.js apps (see docs/PRODUCTION.md).
+     * Too low makes players share one IP; too high lets clients spoof it. Required in production.
+     */
+    TRUST_PROXY_HOPS: optional(z.coerce.number().int().nonnegative()),
+    /** The admin panel's public origin. Production only: checked to be a different host from WEB_ORIGIN. */
+    ADMIN_ORIGIN: optional(z.url()),
     /** Google OAuth (optional: the "Continue with Google" button is hidden without it). */
     GOOGLE_CLIENT_ID: optional(z.string().min(1)),
     GOOGLE_CLIENT_SECRET: optional(z.string().min(1)),
@@ -31,10 +37,56 @@ export const envSchema = z
     /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts admin 2FA secrets at rest. */
     MFA_ENCRYPTION_KEY: optional(z.base64().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64')),
   })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const issue of productionIssues(env)) ctx.addIssue({ code: 'custom', path: [issue.key], message: issue.message });
+  })
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    TRUST_PROXY_HOPS: env.TRUST_PROXY_HOPS ?? 0,
   }));
+
+/**
+ * Settings that are fine for local development but unsafe in production. The API
+ * refuses to start with NODE_ENV=production until they are fixed (docs/PRODUCTION.md).
+ */
+function productionIssues(env: {
+  COOKIE_SECURE?: boolean;
+  WEB_ORIGIN: string;
+  ADMIN_ORIGIN?: string;
+  TRUST_PROXY_HOPS?: number;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  MFA_ENCRYPTION_KEY?: string;
+}): Array<{ key: string; message: string }> {
+  const issues: Array<{ key: string; message: string }> = [];
+  const add = (key: string, message: string) => issues.push({ key, message });
+  const host = (url: string) => new URL(url).hostname;
+
+  if (env.COOKIE_SECURE === false) add('COOKIE_SECURE', 'must not be false in production (session cookies would be sent over plain HTTP)');
+  if (!env.WEB_ORIGIN.startsWith('https://')) add('WEB_ORIGIN', 'must be an https:// origin in production');
+  if (!env.ADMIN_ORIGIN) {
+    add('ADMIN_ORIGIN', 'is required in production (the admin panel origin, e.g. https://admin.example.com)');
+  } else {
+    if (!env.ADMIN_ORIGIN.startsWith('https://')) add('ADMIN_ORIGIN', 'must be an https:// origin in production');
+    // Cookies are scoped by host, not port: on one host, signing in to the admin panel
+    // would replace the player's session in the game (and the other way round).
+    if (host(env.ADMIN_ORIGIN) === host(env.WEB_ORIGIN)) add('ADMIN_ORIGIN', 'must be on a different hostname from WEB_ORIGIN');
+  }
+  if (env.TRUST_PROXY_HOPS === undefined) {
+    add('TRUST_PROXY_HOPS', 'must be set in production: the number of proxies/load balancers in front of the Next.js apps (see docs/PRODUCTION.md)');
+  } else if (env.TRUST_PROXY_HOPS < 1) {
+    // Next.js forwards a client-sent X-Forwarded-For unchanged: without a proxy in front, clients pick their own IP.
+    add('TRUST_PROXY_HOPS', 'must be at least 1 in production: put a load balancer or CDN in front of the Next.js apps');
+  }
+  if (env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET) {
+    add('STRIPE_WEBHOOK_SECRET', 'is required when STRIPE_SECRET_KEY is set (without it, paid purchases are never credited)');
+  }
+  if (env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_SECRET_KEY) add('STRIPE_SECRET_KEY', 'is required when STRIPE_WEBHOOK_SECRET is set');
+  if (!env.MFA_ENCRYPTION_KEY) add('MFA_ENCRYPTION_KEY', 'is required in production (generate with: openssl rand -base64 32)');
+  return issues;
+}
 
 export type Env = z.infer<typeof envSchema>;
 
