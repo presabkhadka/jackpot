@@ -1,0 +1,242 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// IDs are UUIDv7 (time-ordered), so `ORDER BY id DESC` is newest-first and
+// works as a stable pagination cursor.
+
+enum UserRole {
+  PLAYER
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  username     String   @unique @db.VarChar(20)
+  /// Stored lower-cased by the API.
+  email        String   @unique @db.VarChar(254)
+  role         UserRole @default(PLAYER)
+  /// Null for accounts that only sign in with an OAuth provider.
+  passwordHash String?  @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  wallet        Wallet?
+  spins         Spin[]
+  oauthAccounts OAuthAccount[]
+  purchases     Purchase[]
+  auditEntries  AdminAuditLog[]
+
+  @@map("users")
+}
+
+/// Current balance. Always equal to SUM(wallet_transactions.amount); the ledger is the record.
+model Wallet {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  /// Integer credits. CHECK (balance >= 0) is added in the migration.
+  balance   BigInt   @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+enum WalletTransactionType {
+  INITIAL_CREDIT
+  SPIN_DEDUCTION
+  SPIN_REWARD
+  DAILY_REWARD
+  ADMIN_ADJUSTMENT
+  PURCHASE
+}
+
+/// Immutable ledger: a trigger rejects UPDATE and DELETE.
+model WalletTransaction {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  walletId     String                @map("wallet_id") @db.Uuid
+  type         WalletTransactionType
+  /// Signed: negative for deductions.
+  amount       BigInt
+  balanceAfter BigInt                @map("balance_after")
+  /// e.g. the spin id for SPIN_DEDUCTION / SPIN_REWARD.
+  referenceId  String?               @map("reference_id") @db.Uuid
+  description  String?
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, id(sort: Desc)])
+  /// Lets the ledger-guard trigger compute SUM(amount) per wallet with an index-only scan.
+  @@index([walletId, amount])
+  @@index([referenceId])
+  /// Admin Transactions page: the whole ledger, newest first.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@map("wallet_transactions")
+}
+
+enum GameStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Game {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  slug           String     @unique @db.VarChar(64)
+  name           String     @db.VarChar(100)
+  status         GameStatus @default(ACTIVE)
+  /// The version new spins are played on.
+  currentVersion Int        @map("current_version")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  versions GameVersion[]
+  spins    Spin[]
+
+  @@map("games")
+}
+
+/// Immutable configuration snapshot. Changing the math = inserting a new version.
+model GameVersion {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  gameId         String   @map("game_id") @db.Uuid
+  version        Int
+  /// Validated GameConfig (see @jackpot/game-engine).
+  configuration  Json     @db.JsonB
+  /// Exact theoretical RTP at publish time, in basis points.
+  rtpBasisPoints Int      @map("rtp_basis_points")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  game  Game   @relation(fields: [gameId], references: [id], onDelete: Restrict)
+  spins Spin[]
+
+  @@unique([gameId, version])
+  @@map("game_versions")
+}
+
+enum SpinStatus {
+  COMPLETED
+}
+
+/// Immutable: a trigger rejects UPDATE and DELETE.
+model Spin {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  userId         String     @map("user_id") @db.Uuid
+  gameId         String     @map("game_id") @db.Uuid
+  gameVersionId  String     @map("game_version_id") @db.Uuid
+  gameVersion    Int        @map("game_version")
+  idempotencyKey String     @map("idempotency_key") @db.VarChar(64)
+  betAmount      BigInt     @map("bet_amount")
+  /// Symbol id per reel, e.g. ["CHERRY","CHERRY","LEMON"].
+  reelResults    Json       @map("reel_results") @db.JsonB
+  multiplier     Int
+  winningRuleId  String?    @map("winning_rule_id") @db.VarChar(64)
+  payoutAmount   BigInt     @map("payout_amount")
+  balanceAfter   BigInt     @map("balance_after")
+  status         SpinStatus @default(COMPLETED)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  game    Game        @relation(fields: [gameId], references: [id], onDelete: Restrict)
+  version GameVersion @relation(fields: [gameVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, id(sort: Desc)])
+  @@map("spins")
+}
+
+enum OAuthProvider {
+  GOOGLE
+}
+
+/// A sign-in identity at an external provider, linked to one user.
+model OAuthAccount {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  provider          OAuthProvider
+  /// The provider's stable subject id (Google `sub`), never the email.
+  providerAccountId String        @map("provider_account_id") @db.VarChar(255)
+  /// Email reported by the provider at sign-up, for support only.
+  email             String?       @db.VarChar(254)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+enum PurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+/// A credit-pack order paid through Stripe Checkout. Credits are added to the wallet
+/// only from a verified Stripe webhook, exactly once (PENDING -> COMPLETED).
+model Purchase {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  userId                String         @map("user_id") @db.Uuid
+  packId                String         @map("pack_id") @db.VarChar(64)
+  /// Snapshot of the pack at order time (packs can change later).
+  credits               BigInt
+  priceCents            Int            @map("price_cents")
+  currency              String         @db.VarChar(3)
+  status                PurchaseStatus @default(PENDING)
+  stripeSessionId       String?        @unique @map("stripe_session_id") @db.VarChar(255)
+  stripePaymentIntentId String?        @map("stripe_payment_intent_id") @db.VarChar(255)
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt           DateTime?      @map("completed_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, id(sort: Desc)])
+  @@map("purchases")
+}
+
+/// A credit pack for sale. Managed in the admin panel. Packs are archived
+/// (active = false), never deleted, because purchases refer to them by slug.
+model CreditPack {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// Stable public id sent by clients, e.g. "starter".
+  slug       String   @unique @db.VarChar(64)
+  name       String   @db.VarChar(60)
+  credits    BigInt
+  priceCents Int      @map("price_cents")
+  currency   String   @default("usd") @db.VarChar(3)
+  badge      String?  @db.VarChar(30)
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("credit_packs")
+}
+
+/// Append-only record of every admin change (who, what, before/after).
+model AdminAuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  adminId    String   @map("admin_id") @db.Uuid
+  action     String   @db.VarChar(64)
+  entityType String   @map("entity_type") @db.VarChar(40)
+  entityId   String?  @map("entity_id") @db.VarChar(255)
+  before     Json?    @db.JsonB
+  after      Json?    @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("admin_audit_log")
+}
