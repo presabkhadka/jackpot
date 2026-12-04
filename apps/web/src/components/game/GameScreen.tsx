@@ -7,6 +7,7 @@ import type { Paginated, SpinDto, WalletDto } from '@jackpot/shared';
 import { ArcadeHeader } from '@/components/layout/ArcadeHeader';
 import { BuyCreditsDialog } from '@/components/store/BuyCreditsDialog';
 import { PurchaseBanner } from '@/components/store/PurchaseBanner';
+import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useSlotMachine } from '@/hooks/useSlotMachine';
 import { useStoredValue } from '@/hooks/useStoredValue';
 import { api, GAME_SLUG, queryKeys } from '@/lib/api';
@@ -38,7 +39,11 @@ export function GameScreen() {
     queryFn: () => api.spins(5),
     enabled: me.isSuccess,
   });
-  const store = useQuery({ queryKey: queryKeys.payments, queryFn: api.payments, staleTime: 5 * 60_000 });
+  const store = useQuery({
+    queryKey: queryKeys.payments,
+    queryFn: api.payments,
+    staleTime: 5 * 60_000,
+  });
   const [storeOpen, setStoreOpen] = useState(false);
   const openStore = store.data?.enabled ? () => setStoreOpen(true) : undefined;
   const stats = useQuery({
@@ -126,6 +131,8 @@ export function GameScreen() {
     return () => window.clearTimeout(t);
   }, [autoStep, machine.state.phase, spin]);
   const autoActive = autoRemaining > 0;
+  // A spin (or an auto-spin run) in progress: confirm before the tab is closed or reloaded.
+  useLeaveGuard(busy || autoActive);
   const startAuto = () => setAutoRemaining(AUTO_SPIN_COUNT);
   const stopAuto = () => setAutoRemaining(0);
 
