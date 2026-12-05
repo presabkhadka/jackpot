@@ -61,6 +61,8 @@ SameSite=Lax), so browsers must send credentials (`credentials: 'include'`).
 | POST   | `/auth/verify-email`              | –    | `{token}` from the link → user + balance; confirms the email and sets the cookie |
 | POST   | `/auth/resend-verification`       | –    | `{email}` → 204 always (no account enumeration); at most one email a minute |
 | POST   | `/auth/login`                     | –    | `{email, password}`; sets the cookie. 403 `EMAIL_NOT_VERIFIED` until the email is confirmed |
+| POST   | `/auth/forgot-password`           | –    | `{email}` → 204 always; emails a reset link (1 hour, single use), or a "sign in with Google" note |
+| POST   | `/auth/reset-password`            | –    | `{token, password}` → user + balance; sets the password, signs out every other session, sets the cookie |
 | POST   | `/auth/logout`                    | –    | Revokes the session server-side |
 | GET    | `/player/me`                      | ✓    | Profile + balance |
 | GET    | `/player/stats`                   | ✓    | Spins, wins, wagered, rewards, biggest win |
@@ -144,6 +146,12 @@ development it defaults to the Mailpit container (`smtp://localhost:1025`, inbox
 http://localhost:8025). Password accounts can't sign in until they open the link (single use,
 24 hours; asking again cancels the old link). Google accounts are verified by Google. Accounts
 that existed before verification was added count as verified.
+
+**Forgot password** (link on the login screen) emails a reset link: single use, 1 hour, only the
+newest works, at most one email a minute, and the answer is the same whether or not the email is
+registered. Setting the new password confirms the email, clears a failed-login lock, signs out
+every other session, and signs the player in. It doesn't skip an admin's two-factor code.
+Google-only accounts get an email telling them to use Google instead.
 
 ### Sign in with Google
 
@@ -229,5 +237,5 @@ minutes, whichever IPs they come from (on top of the per-IP rate limit).
 
 ## Not yet built
 
-Stripe refunds / disputes (reversing credits), leaderboard, achievements, artwork for symbols added
+Leaderboard, achievements, artwork for symbols added
 in the admin (they show as text), production Dockerfiles / CI. Cash-out and prizes are permanently out of scope.

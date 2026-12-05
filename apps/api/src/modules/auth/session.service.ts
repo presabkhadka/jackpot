@@ -35,10 +35,28 @@ export class SessionService {
     return `sess:${hash}`;
   }
 
+  /** Every session hash of a user, so they can all be ended at once (password reset). */
+  private userKey(userId: string) {
+    return `usess:${userId}`;
+  }
+
   async create(userId: string): Promise<string> {
     const token = randomBytes(32).toString('base64url');
-    await this.redis.set(this.key(SessionService.hash(token)), JSON.stringify({ u: userId }), 'EX', this.ttl);
+    const hash = SessionService.hash(token);
+    await this.redis
+      .multi()
+      .set(this.key(hash), JSON.stringify({ u: userId }), 'EX', this.ttl)
+      .sadd(this.userKey(userId), hash)
+      .expire(this.userKey(userId), this.ttl)
+      .exec();
     return token;
+  }
+
+  /** Ends every session of a user (signs them out on all devices). */
+  async destroyAllForUser(userId: string): Promise<void> {
+    const hashes = await this.redis.smembers(this.userKey(userId));
+    if (hashes.length) await this.redis.del(...hashes.map((h) => this.key(h)));
+    await this.redis.del(this.userKey(userId));
   }
 
   /** Returns the user id (and whether 2FA was passed) and slides the expiry, or null for an unknown/expired token. */

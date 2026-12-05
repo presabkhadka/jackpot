@@ -10,9 +10,10 @@ import { toCredits } from '../../common/credits.js';
 import type { Env } from '../../config/env.js';
 import type { UserRole } from '../../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
-import { verifyEmailMessage } from '../mail/templates.js';
+import { googleAccountMessage, resetPasswordMessage, verifyEmailMessage } from '../mail/templates.js';
 import { AttemptLimiter, LOGIN_POLICY } from './attempt-limiter.js';
 import { EmailTokenService } from './email-tokens.service.js';
+import { SessionService } from './session.service.js';
 
 const invalidLink = () =>
   new ApiException(HttpStatus.BAD_REQUEST, 'INVALID_TOKEN', 'This link is invalid, expired or already used. Ask for a new one.');
@@ -37,6 +38,7 @@ export class AuthService {
     private readonly limiter: AttemptLimiter,
     private readonly tokens: EmailTokenService,
     private readonly mail: MailService,
+    private readonly sessions: SessionService,
   ) {
     this.dummyHash = argon2.hash('not-a-real-password', HASH_OPTIONS);
   }
@@ -90,6 +92,49 @@ export class AuthService {
     if (!user?.passwordHash || user.emailVerifiedAt) return;
     if (!(await this.tokens.claimCooldown('verify', email))) return;
     await this.sendVerification(user);
+  }
+
+  /**
+   * Emails a reset link (1 hour, single use) to a password account, or a "you
+   * sign in with Google" note to a Google-only account. Always succeeds silently,
+   * so it can't be used to find out which emails are registered; at most one
+   * email per address per minute.
+   */
+  async forgotPassword(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, username: true, email: true, passwordHash: true } });
+    if (!user) return;
+    if (!(await this.tokens.claimCooldown('reset', email))) return;
+    const web = this.config.get('WEB_ORIGIN', { infer: true });
+    const message = user.passwordHash
+      ? resetPasswordMessage(user.email, user.username, `${web}/reset-password?token=${await this.tokens.issue('reset', user.id)}`)
+      : googleAccountMessage(user.email, user.username, `${web}/login`);
+    try {
+      await this.mail.send(message);
+    } catch (error) {
+      this.logger.error(`Could not send the password reset email for user ${user.id}`, error as Error);
+    }
+  }
+
+  /**
+   * Sets a new password from a reset link. Opening the link proves the player
+   * owns the address, so it also confirms the email. Every existing session is
+   * ended (whoever else was signed in is signed out) and the failed-login lock
+   * is cleared; the caller then signs this browser in.
+   */
+  async resetPassword(token: string, password: string): Promise<AuthResponse & { userId: string }> {
+    const userId = await this.tokens.consume('reset', token);
+    if (!userId) throw invalidLink();
+    const existing = await this.prisma.user.findUnique({ where: { id: userId }, select: { emailVerifiedAt: true, passwordHash: true } });
+    if (!existing?.passwordHash) throw invalidLink();
+    const passwordHash = await argon2.hash(password, HASH_OPTIONS);
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, emailVerifiedAt: existing.emailVerifiedAt ?? new Date() },
+      include: { wallet: true },
+    });
+    await this.sessions.destroyAllForUser(userId);
+    await this.limiter.reset('login', createHash('sha256').update(user.email).digest('hex'));
+    return { userId, user: toUserDto(user), balance: toCredits(user.wallet?.balance ?? 0n) };
   }
 
   private async sendVerification(user: { id: string; username: string; email: string }) {

@@ -156,6 +156,11 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
                 error={errors.password}
                 hint={mode === 'register' ? 'At least 8 characters' : undefined}
               />
+              {mode === 'login' && (
+                <Link href="/forgot-password" className="-mt-2 self-end font-body text-body-md text-on-surface-variant underline-offset-4 hover:text-primary hover:underline">
+                  Forgot password?
+                </Link>
+              )}
               {formError && <FormError message={formError} />}
               {unverified && <ResendLink email={unverified} />}
             </Plaque>

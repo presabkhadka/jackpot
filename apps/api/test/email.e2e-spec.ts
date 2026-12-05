@@ -93,4 +93,97 @@ describe('email verification (integration)', () => {
     await agent.post('/api/v1/auth/verify-email').send({ token: ctx.mail.tokenFor('erin@example.com', 'verify-email') }).expect(200);
     await agent.get('/api/v1/wallet').expect(200);
   });
+
+  describe('password reset', () => {
+    const forgot = (email: string) => ctx.http().post('/api/v1/auth/forgot-password').send({ email }).expect(204);
+    const reset = (token: string, password = 'brand-new-pass') => ctx.http().post('/api/v1/auth/reset-password').send({ token, password });
+
+    it('emails a link that sets a new password, signs in, and ends every other session', async () => {
+      const { agent: phone, user } = await registerPlayer(ctx);
+      const laptop = request.agent(ctx.app.getHttpServer());
+      await laptop.post('/api/v1/auth/login').send({ email: user.email, password: 'correct-horse' }).expect(200);
+
+      await forgot(user.email);
+      const mail = ctx.mail.last(user.email)!;
+      expect(mail.subject).toMatch(/Reset your Fruit Machine password/);
+      expect(mail.text).toMatch(/expires in 1 hour/);
+
+      const browser = request.agent(ctx.app.getHttpServer());
+      const res = await browser.post('/api/v1/auth/reset-password').send({ token: ctx.mail.tokenFor(user.email, 'reset-password'), password: 'brand-new-pass' }).expect(200);
+      expect(res.body.user).toMatchObject({ id: user.id });
+      await browser.get('/api/v1/wallet').expect(200);
+
+      // Everyone else is signed out, and only the new password works.
+      await phone.get('/api/v1/wallet').expect(401);
+      await laptop.get('/api/v1/wallet').expect(401);
+      await ctx.http().post('/api/v1/auth/login').send({ email: user.email, password: 'correct-horse' }).expect(401);
+      await ctx.http().post('/api/v1/auth/login').send({ email: user.email, password: 'brand-new-pass' }).expect(200);
+    });
+
+    it('accepts each link once, only the newest, and only for an hour', async () => {
+      const { user } = await registerPlayer(ctx);
+      await forgot(user.email);
+      const first = ctx.mail.tokenFor(user.email, 'reset-password');
+      await ctx.redis.del(...(await ctx.redis.keys('etok:cool:reset:*')));
+      await forgot(user.email);
+      const second = ctx.mail.tokenFor(user.email, 'reset-password');
+      expect((await reset(first).expect(400)).body.code).toBe('INVALID_TOKEN');
+
+      const ttls = await Promise.all((await ctx.redis.keys('etok:reset:*')).map((k) => ctx.redis.ttl(k)));
+      expect(Math.max(...ttls)).toBeLessThanOrEqual(3600);
+      expect(Math.max(...ttls)).toBeGreaterThan(3500);
+
+      await reset(second).expect(200);
+      await reset(second, 'another-pass-1').expect(400);
+      // A verify link is not a reset link.
+      await reset('x'.repeat(43)).expect(400);
+    });
+
+    it('validates the new password', async () => {
+      const { user } = await registerPlayer(ctx);
+      await forgot(user.email);
+      const token = ctx.mail.tokenFor(user.email, 'reset-password');
+      expect((await reset(token, 'short').expect(400)).body.code).toBe('VALIDATION_FAILED');
+      // A rejected attempt doesn't burn the link.
+      await reset(token).expect(200);
+    });
+
+    it("says nothing about unknown emails, tells Google-only players to use Google, and sends one a minute", async () => {
+      await forgot('nobody@example.com');
+      expect(ctx.mail.sent).toHaveLength(0);
+
+      const { user } = await registerPlayer(ctx);
+      const before = ctx.mail.sent.length;
+      await forgot(user.email);
+      await forgot(user.email);
+      expect(ctx.mail.sent.length - before).toBe(1);
+
+      await ctx.prisma.user.create({ data: { username: 'gina', email: 'gina@gmail.com', passwordHash: null, emailVerifiedAt: new Date() } });
+      await forgot('gina@gmail.com');
+      const note = ctx.mail.last('gina@gmail.com')!;
+      expect(note.subject).toMatch(/Signing in to Fruit Machine/);
+      expect(note.text).toMatch(/signs in with Google/);
+      expect(note.text).not.toMatch(/reset-password\?token=/);
+    });
+
+    it('confirms an unverified email (the link proves ownership) and clears a login lock', async () => {
+      await signUp();
+      for (let i = 0; i < 10; i++) await login('erin@example.com', 'wrong-password').expect(401);
+      expect((await login().expect(429)).body.code).toBe('ACCOUNT_LOCKED');
+
+      await forgot('erin@example.com');
+      await reset(ctx.mail.tokenFor('erin@example.com', 'reset-password')).expect(200);
+      await login('erin@example.com', 'brand-new-pass').expect(200);
+    });
+
+    it("doesn't skip an admin's two-factor sign-in", async () => {
+      const { registerAdmin } = await import('./helpers.js');
+      const admin = await registerAdmin(ctx);
+      await forgot(admin.user.email);
+      const browser = request.agent(ctx.app.getHttpServer());
+      await browser.post('/api/v1/auth/reset-password').send({ token: ctx.mail.tokenFor(admin.user.email, 'reset-password'), password: 'brand-new-pass' }).expect(200);
+      expect((await browser.get('/api/v1/admin/overview').expect(403)).body.code).toBe('MFA_REQUIRED');
+      await admin.agent.get('/api/v1/admin/overview').expect(401);
+    });
+  });
 });

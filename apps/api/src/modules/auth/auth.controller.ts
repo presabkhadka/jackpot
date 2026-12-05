@@ -9,6 +9,7 @@ import {
   emailTokenSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   type AuthProvidersDto,
   type AuthResponse,
   type EmailOnlyRequest,
@@ -16,6 +17,7 @@ import {
   type LoginRequest,
   type RegisterRequest,
   type RegisterResponse,
+  type ResetPasswordRequest,
 } from '@jackpot/shared';
 import { Public, type AuthedRequest } from '../../common/auth.decorators.js';
 import { AuthService } from './auth.service.js';
@@ -87,6 +89,33 @@ export class AuthController {
   @ApiBody({ schema: z.toJSONSchema(emailOnlySchema, { io: 'input' }) as object })
   resendVerification(@Body({ schema: emailOnlySchema }) body: EmailOnlyRequest): Promise<void> {
     return this.auth.resendVerification(body.email);
+  }
+
+  /** Emails a password reset link. Always 204, whether or not the email is registered. */
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('forgot-password')
+  @HttpCode(204)
+  @ApiBody({ schema: z.toJSONSchema(emailOnlySchema, { io: 'input' }) as object })
+  forgotPassword(@Body({ schema: emailOnlySchema }) body: EmailOnlyRequest): Promise<void> {
+    return this.auth.forgotPassword(body.email);
+  }
+
+  /** Sets a new password from the emailed link, signs out every other session, and signs in here. */
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('reset-password')
+  @HttpCode(200)
+  @ApiBody({ schema: z.toJSONSchema(resetPasswordSchema, { io: 'input' }) as object })
+  async resetPassword(
+    @Body({ schema: resetPasswordSchema }) body: ResetPasswordRequest,
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponse> {
+    const { userId, ...result } = await this.auth.resetPassword(body.token, body.password);
+    if (req.sessionTokenHash) await this.sessions.destroy(req.sessionTokenHash);
+    await this.startSession(res, userId);
+    return result;
   }
 
   @Public()

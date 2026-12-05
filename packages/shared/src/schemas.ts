@@ -28,6 +28,10 @@ export type EmailOnlyRequest = z.infer<typeof emailOnlySchema>;
 export const emailTokenSchema = z.object({ token: z.string().min(20).max(200) });
 export type EmailTokenRequest = z.infer<typeof emailTokenSchema>;
 
+/** Setting a new password from an emailed reset link. Same password rules as sign-up. */
+export const resetPasswordSchema = emailTokenSchema.extend({ password: z.string().min(8).max(128) });
+export type ResetPasswordRequest = z.infer<typeof resetPasswordSchema>;
+
 /** A 6-digit code from an authenticator app (spaces allowed, as apps display "123 456"). */
 export const mfaCodeSchema = z.object({
   code: z
