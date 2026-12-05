@@ -17,16 +17,25 @@ describe('auth & player (integration)', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
-  it('registers a player with initial credits recorded in the ledger', async () => {
+  it('registers a player, who signs in by opening the emailed link, with initial credits in the ledger', async () => {
     const agent = request.agent(ctx.app.getHttpServer());
     const res = await agent
       .post('/api/v1/auth/register')
       .send({ username: 'alice', email: 'Alice@Example.com', password: 'super-secret-1' })
       .expect(201);
 
-    expect(res.body).toMatchObject({ user: { username: 'alice', email: 'alice@example.com' }, balance: 1000 });
-    expect(res.body.user.passwordHash).toBeUndefined();
-    const cookie = res.headers['set-cookie']?.[0] ?? '';
+    // No session yet: the email must be confirmed first.
+    expect(res.body).toEqual({ status: 'VERIFY_EMAIL', email: 'alice@example.com' });
+    expect(res.headers['set-cookie']).toBeUndefined();
+    await agent.get('/api/v1/player/me').expect(401);
+
+    const verified = await agent
+      .post('/api/v1/auth/verify-email')
+      .send({ token: ctx.mail.tokenFor('alice@example.com', 'verify-email') })
+      .expect(200);
+    expect(verified.body).toMatchObject({ user: { username: 'alice', email: 'alice@example.com' }, balance: 1000 });
+    expect(verified.body.user.passwordHash).toBeUndefined();
+    const cookie = verified.headers['set-cookie']?.[0] ?? '';
     expect(cookie).toMatch(/jackpot_session=/);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
@@ -65,6 +74,7 @@ describe('auth & player (integration)', () => {
 
   it('logs in, serves /player/me, and logs out (session revoked server-side)', async () => {
     await ctx.http().post('/api/v1/auth/register').send({ username: 'carol', email: 'carol@example.com', password: 'super-secret-1' });
+    await ctx.http().post('/api/v1/auth/verify-email').send({ token: ctx.mail.tokenFor('carol@example.com', 'verify-email') }).expect(200);
 
     const agent = request.agent(ctx.app.getHttpServer());
     await agent.post('/api/v1/auth/login').send({ email: 'CAROL@example.com', password: 'super-secret-1' }).expect(200);

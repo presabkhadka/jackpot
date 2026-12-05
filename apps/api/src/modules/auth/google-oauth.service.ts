@@ -178,7 +178,7 @@ export class GoogleOAuthService {
       const username = usernameFor(identity, attempt);
       try {
         return await this.prisma.$transaction(async (tx) => {
-          const user = await tx.user.create({ data: { username, email: identity.email, passwordHash: null } });
+          const user = await tx.user.create({ data: { username, email: identity.email, passwordHash: null, emailVerifiedAt: new Date() } });
           await tx.oAuthAccount.create({
             data: { userId: user.id, provider: 'GOOGLE', providerAccountId: identity.sub, email: identity.email },
           });

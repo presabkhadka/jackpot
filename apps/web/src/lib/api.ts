@@ -11,6 +11,7 @@ import type {
   PlayerStatsDto,
   PurchaseDto,
   RegisterRequest,
+  RegisterResponse,
   SpinDto,
   UserDto,
   WalletDto,
@@ -60,7 +61,9 @@ const post = <T>(path: string, body?: unknown, headers?: Record<string, string>)
 export type Me = UserDto & { balance: number };
 
 export const api = {
-  register: (body: RegisterRequest) => post<AuthResponse>('/auth/register', body),
+  register: (body: RegisterRequest) => post<RegisterResponse>('/auth/register', body),
+  verifyEmail: (token: string) => post<AuthResponse>('/auth/verify-email', { token }),
+  resendVerification: (email: string) => post<void>('/auth/resend-verification', { email }),
   login: (body: LoginRequest) => post<AuthResponse>('/auth/login', body),
   logout: () => post<void>('/auth/logout'),
   me: () => request<Me>('/player/me'),

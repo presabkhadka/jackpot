@@ -35,6 +35,10 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** Sign-up done: the confirmation link was sent here. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  /** Login refused because this email isn't confirmed yet. */
+  const [unverified, setUnverified] = useState<string | null>(null);
   const copy = COPY[mode];
   const providers = useQuery({ queryKey: queryKeys.providers, queryFn: api.providers, staleTime: 5 * 60_000 });
   const [oauthError, clearOauthError] = useSearchParam('error');
@@ -60,6 +64,7 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
+    setUnverified(null);
     const schema = mode === 'login' ? loginSchema : registerSchema;
     const input = mode === 'login' ? { email: fields.email, password: fields.password } : fields;
     const parsed = schema.safeParse(input);
@@ -73,7 +78,13 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
     setSubmitting(true);
     sound.press();
     try {
-      const res = mode === 'login' ? await api.login(parsed.data as never) : await api.register(parsed.data as never);
+      if (mode === 'register') {
+        const res = await api.register(parsed.data as never);
+        setSentTo(res.email);
+        setSubmitting(false);
+        return;
+      }
+      const res = await api.login(parsed.data as never);
       queryClient.clear();
       queryClient.setQueryData(queryKeys.me, { ...res.user, balance: res.balance });
       router.replace('/');
@@ -81,6 +92,10 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
       const e = err instanceof ApiError ? err : null;
       if (e?.code === 'EMAIL_TAKEN') setErrors({ email: e.message });
       else if (e?.code === 'USERNAME_TAKEN') setErrors({ username: e.message });
+      else if (e?.code === 'EMAIL_NOT_VERIFIED') {
+        setFormError(e.message);
+        setUnverified(fields.email.trim().toLowerCase());
+      }
       else if (e?.code === 'VALIDATION_FAILED' && Array.isArray(e.details)) {
         const fe: FieldErrors = {};
         for (const d of e.details as Array<{ path: string; message: string }>) fe[d.path as keyof Fields] ??= d.message;
@@ -91,6 +106,80 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
     }
   }
 
+  return (
+    <CabinetFrame>
+      {oauthMessage && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-error bg-[#2a0b06] px-4 py-3">
+          <p className="flex-1 font-body text-body-md text-[#ffb3a8]">{oauthMessage}</p>
+          <button type="button" onClick={() => clearOauthError()} aria-label="Dismiss" className="font-body text-label-lg text-on-surface-variant hover:text-primary">
+            ×
+          </button>
+        </div>
+      )}
+
+      {sentTo ? (
+        <CheckEmail email={sentTo} onBack={() => setSentTo(null)} />
+      ) : (
+        <>
+          {providers.data?.google && (
+            <div className="vegas-inset flex flex-col gap-3 rounded-2xl p-3">
+              <a
+                href={googleSignInUrl('/')}
+                onClick={() => sound.press()}
+                className="flex h-12 w-full items-center justify-center gap-3 rounded-full border-2 border-[#dadce0] bg-white font-body text-label-lg font-semibold text-[#1f1f1f] shadow-[0_3px_0_#9a9a9a] transition-transform active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/60"
+              >
+                <GoogleG />
+                Continue with Google
+              </a>
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-outline-variant" />
+                <span className="font-label text-[9px] text-on-surface-variant">OR USE EMAIL</span>
+                <span className="h-px flex-1 bg-outline-variant" />
+              </div>
+            </div>
+          )}
+
+          {/* Control deck form */}
+          <form onSubmit={submit} noValidate className="vegas-inset flex flex-col gap-gutter-md rounded-2xl p-3">
+            <Plaque title={copy.plaque}>
+              {mode === 'register' && (
+                <Field label="Player name" name="username" autoComplete="username" value={fields.username} onChange={set('username')} error={errors.username} hint="3–20 letters, numbers or _" />
+              )}
+              <Field label="Email" name="email" type="email" autoComplete="email" value={fields.email} onChange={set('email')} error={errors.email} />
+              <Field
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={fields.password}
+                onChange={set('password')}
+                error={errors.password}
+                hint={mode === 'register' ? 'At least 8 characters' : undefined}
+              />
+              {formError && <FormError message={formError} />}
+              {unverified && <ResendLink email={unverified} />}
+            </Plaque>
+            <DomeButton disabled={submitting}>{submitting ? 'LOADING…' : copy.button}</DomeButton>
+          </form>
+        </>
+      )}
+
+      {/* Belly glass */}
+      <BellyGlass>
+        <p className="font-body text-body-md text-on-surface-variant">
+          {copy.alt}{' '}
+          <Link href={copy.altHref} className="font-bold text-primary underline-offset-4 hover:underline">
+            {copy.altLink}
+          </Link>
+        </p>
+        {mode === 'register' && !sentTo && <p className="font-mono text-mono-sm text-on-surface-variant">Pick up a credit pack after signing up to start spinning.</p>}
+      </BellyGlass>
+    </CabinetFrame>
+  );
+}
+
+/** The gold cabinet with its bulb marquee, shared by every sign-in screen. */
+export function CabinetFrame({ children }: { children: React.ReactNode }) {
   return (
     <main className="stage-bg flex min-h-screen items-center justify-center px-gutter-md py-gutter-xl">
       <div className="flex w-full max-w-md flex-col items-center">
@@ -115,77 +204,7 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
                 ))}
               </div>
             </div>
-
-            {oauthMessage && (
-              <div role="alert" className="flex items-start gap-2 rounded-xl border border-error bg-[#2a0b06] px-4 py-3">
-                <p className="flex-1 font-body text-body-md text-[#ffb3a8]">{oauthMessage}</p>
-                <button type="button" onClick={() => clearOauthError()} aria-label="Dismiss" className="font-body text-label-lg text-on-surface-variant hover:text-primary">
-                  ×
-                </button>
-              </div>
-            )}
-
-            {providers.data?.google && (
-              <div className="vegas-inset flex flex-col gap-3 rounded-2xl p-3">
-                <a
-                  href={googleSignInUrl('/')}
-                  onClick={() => sound.press()}
-                  className="flex h-12 w-full items-center justify-center gap-3 rounded-full border-2 border-[#dadce0] bg-white font-body text-label-lg font-semibold text-[#1f1f1f] shadow-[0_3px_0_#9a9a9a] transition-transform active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/60"
-                >
-                  <GoogleG />
-                  Continue with Google
-                </a>
-                <div className="flex items-center gap-3" aria-hidden="true">
-                  <span className="h-px flex-1 bg-outline-variant" />
-                  <span className="font-label text-[9px] text-on-surface-variant">OR USE EMAIL</span>
-                  <span className="h-px flex-1 bg-outline-variant" />
-                </div>
-              </div>
-            )}
-
-            {/* Control deck form */}
-            <form onSubmit={submit} noValidate className="vegas-inset flex flex-col gap-gutter-md rounded-2xl p-3">
-              <div className="flex flex-col gap-gutter-md rounded border border-outline-variant bg-surface-container-lowest p-4">
-                <h2 className="font-label text-label-sm text-primary">{copy.plaque}</h2>
-                {mode === 'register' && (
-                  <Field label="Player name" name="username" autoComplete="username" value={fields.username} onChange={set('username')} error={errors.username} hint="3–20 letters, numbers or _" />
-                )}
-                <Field label="Email" name="email" type="email" autoComplete="email" value={fields.email} onChange={set('email')} error={errors.email} />
-                <Field
-                  label="Password"
-                  name="password"
-                  type="password"
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  value={fields.password}
-                  onChange={set('password')}
-                  error={errors.password}
-                  hint={mode === 'register' ? 'At least 8 characters' : undefined}
-                />
-                {formError && (
-                  <p role="alert" className="rounded-sm border border-error bg-error/10 px-3 py-2 font-body text-body-md text-error">
-                    {formError}
-                  </p>
-                )}
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="spin-dome flex h-14 w-full items-center justify-center rounded-full border-4 border-casino-red text-[#5a1200] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-70"
-              >
-                <span className="font-label text-label-lg tracking-widest">{submitting ? 'LOADING…' : copy.button}</span>
-              </button>
-            </form>
-
-            {/* Belly glass */}
-            <div className="flex flex-col items-center gap-1 rounded border-2 border-secondary bg-surface-container px-4 py-3 text-center">
-              <p className="font-body text-body-md text-on-surface-variant">
-                {copy.alt}{' '}
-                <Link href={copy.altHref} className="font-bold text-primary underline-offset-4 hover:underline">
-                  {copy.altLink}
-                </Link>
-              </p>
-              {mode === 'register' && <p className="font-mono text-mono-sm text-on-surface-variant">Pick up a credit pack after signing up to start spinning.</p>}
-            </div>
+            {children}
           </div>
         </div>
 
@@ -197,6 +216,89 @@ export function AuthCabinet({ mode }: { mode: Mode }) {
   );
 }
 
+/** The dark screen inside the control deck, with a small heading. */
+export function Plaque({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-gutter-md rounded border border-outline-variant bg-surface-container-lowest p-4">
+      <h2 className="font-label text-label-sm text-primary">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+export function DomeButton({ disabled, children, type = 'submit', onClick }: { disabled?: boolean; children: React.ReactNode; type?: 'submit' | 'button'; onClick?: () => void }) {
+  return (
+    <button
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      className="spin-dome flex h-14 w-full items-center justify-center rounded-full border-4 border-casino-red text-[#5a1200] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-70"
+    >
+      <span className="font-label text-label-lg tracking-widest">{children}</span>
+    </button>
+  );
+}
+
+export function BellyGlass({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col items-center gap-1 rounded border-2 border-secondary bg-surface-container px-4 py-3 text-center">{children}</div>;
+}
+
+export function FormError({ message }: { message: string }) {
+  return (
+    <p role="alert" className="rounded-sm border border-error bg-error/10 px-3 py-2 font-body text-body-md text-error">
+      {message}
+    </p>
+  );
+}
+
+export function Notice({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-sm border border-primary/60 bg-primary/10 px-3 py-2 font-body text-body-md text-on-surface">{children}</div>;
+}
+
+/** After sign-up: the link is on its way. */
+function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
+  return (
+    <div className="vegas-inset flex flex-col gap-gutter-md rounded-2xl p-3">
+      <Plaque title="CHECK YOUR EMAIL">
+        <p className="font-body text-body-md text-on-surface">
+          We sent a link to <strong className="break-all text-primary">{email}</strong>. Open it to finish creating your account. It expires in 24 hours.
+        </p>
+        <p className="font-body text-body-md text-on-surface-variant">Nothing there? Check your spam folder.</p>
+        <ResendLink email={email} />
+        <button type="button" onClick={onBack} className="self-start font-body text-body-md text-on-surface-variant underline-offset-4 hover:text-primary hover:underline">
+          Wrong email? Start again
+        </button>
+      </Plaque>
+    </div>
+  );
+}
+
+/** "Send the link again", with a one-minute cooldown (the API sends at most one a minute anyway). */
+export function ResendLink({ email }: { email: string }) {
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  async function resend() {
+    setState('sending');
+    try {
+      await api.resendVerification(email);
+      setState('sent');
+      window.setTimeout(() => setState('idle'), 60_000);
+    } catch {
+      setState('error');
+    }
+  }
+  if (state === 'sent') return <Notice>Sent. Check your inbox for the newest link.</Notice>;
+  return (
+    <button
+      type="button"
+      onClick={resend}
+      disabled={state === 'sending'}
+      className="self-start font-body text-body-md font-bold text-primary underline-offset-4 hover:underline disabled:opacity-60"
+    >
+      {state === 'sending' ? 'Sending…' : state === 'error' ? "Couldn't send. Try again" : 'Send the confirmation link again'}
+    </button>
+  );
+}
+
 function friendly(field: keyof Fields, message: string) {
   if (field === 'email') return 'Enter a valid email address';
   if (field === 'password') return message.includes('8') ? 'Password must be at least 8 characters' : 'Enter your password';
@@ -204,7 +306,7 @@ function friendly(field: keyof Fields, message: string) {
   return message;
 }
 
-function Field({
+export function Field({
   label,
   error,
   hint,

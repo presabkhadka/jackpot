@@ -34,6 +34,10 @@ export const envSchema = z
     /** Stripe (optional: the credit store is disabled without it). */
     STRIPE_SECRET_KEY: optional(z.string().regex(/^(sk|rk)_/, 'must be a Stripe secret or restricted key')),
     STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith('whsec_')),
+    /** SMTP server for transactional email, e.g. smtps://user:pass@smtp.resend.com:465. Dev default: Mailpit on :1025. */
+    SMTP_URL: optional(z.string().regex(/^smtps?:\/\//, 'must be an smtp:// or smtps:// URL')),
+    /** Sender of transactional email, e.g. "Fruit Machine <no-reply@example.com>". */
+    MAIL_FROM: z.string().min(3).default('Fruit Machine <no-reply@localhost>'),
     /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts admin 2FA secrets at rest. */
     MFA_ENCRYPTION_KEY: optional(z.base64().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64')),
   })
@@ -59,6 +63,8 @@ function productionIssues(env: {
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   MFA_ENCRYPTION_KEY?: string;
+  SMTP_URL?: string;
+  MAIL_FROM: string;
 }): Array<{ key: string; message: string }> {
   const issues: Array<{ key: string; message: string }> = [];
   const add = (key: string, message: string) => issues.push({ key, message });
@@ -84,6 +90,8 @@ function productionIssues(env: {
     add('STRIPE_WEBHOOK_SECRET', 'is required when STRIPE_SECRET_KEY is set (without it, paid purchases are never credited)');
   }
   if (env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_SECRET_KEY) add('STRIPE_SECRET_KEY', 'is required when STRIPE_WEBHOOK_SECRET is set');
+  if (!env.SMTP_URL) add('SMTP_URL', 'is required in production (sign-up verification and password reset emails)');
+  if (env.MAIL_FROM.includes('@localhost')) add('MAIL_FROM', 'must be a real sender address in production, e.g. "Fruit Machine <no-reply@example.com>"');
   if (!env.MFA_ENCRYPTION_KEY) add('MFA_ENCRYPTION_KEY', 'is required in production (generate with: openssl rand -base64 32)');
   return issues;
 }

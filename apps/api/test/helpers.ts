@@ -13,6 +13,7 @@ import { SPIN_RNG } from '../src/modules/spins/spins.service.js';
 import { REDIS } from '../src/redis/redis.token.js';
 import { StripeGateway, type CheckoutInput } from '../src/modules/payments/stripe.gateway.js';
 import { GoogleOAuthService } from '../src/modules/auth/google-oauth.service.js';
+import { MailService, type MailMessage } from '../src/modules/mail/mail.service.js';
 import Stripe from 'stripe';
 
 /**
@@ -56,6 +57,24 @@ export class FakeStripeGateway extends StripeGateway {
   }
 }
 
+/** Mail stand-in: records every email instead of sending it. */
+export class FakeMailService extends MailService {
+  readonly sent: MailMessage[] = [];
+  override async send(message: MailMessage) {
+    this.sent.push(message);
+  }
+  /** The newest email to `to`. */
+  last(to: string): MailMessage | undefined {
+    return [...this.sent].reverse().find((m) => m.to === to);
+  }
+  /** The token in the newest email's `/<path>?token=` link to `to`. */
+  tokenFor(to: string, path: 'verify-email' | 'reset-password'): string {
+    const match = this.last(to)?.text.match(new RegExp(`/${path}\\?token=([\\w-]+)`));
+    if (!match) throw new Error(`no ${path} email to ${to}`);
+    return match[1]!;
+  }
+}
+
 /** Google stand-in: the token endpoint returns whatever ID token the test queued. */
 export class FakeGoogleOAuth extends GoogleOAuthService {
   nextIdToken: string | null = null;
@@ -85,6 +104,7 @@ export interface TestContext {
   rng: ControlledRng;
   stripe: FakeStripeGateway;
   google: FakeGoogleOAuth;
+  mail: FakeMailService;
   http: () => ReturnType<typeof request>;
 }
 
@@ -97,6 +117,8 @@ export async function createTestApp(): Promise<TestContext> {
     .useClass(FakeStripeGateway)
     .overrideProvider(GoogleOAuthService)
     .useClass(FakeGoogleOAuth)
+    .overrideProvider(MailService)
+    .useClass(FakeMailService)
     .compile();
   const app = configureApp(moduleRef.createNestApplication({ rawBody: true }));
   await app.init();
@@ -104,7 +126,8 @@ export async function createTestApp(): Promise<TestContext> {
   const redis = app.get<Redis>(REDIS);
   const stripe = app.get(StripeGateway) as FakeStripeGateway;
   const google = app.get(GoogleOAuthService) as FakeGoogleOAuth;
-  return { app, prisma, redis, rng, stripe, google, http: () => request(app.getHttpServer()) };
+  const mail = app.get(MailService) as FakeMailService;
+  return { app, prisma, redis, rng, stripe, google, mail, http: () => request(app.getHttpServer()) };
 }
 
 /** Wipe all data and re-publish the default game. TRUNCATE bypasses the row-level immutability triggers. */
@@ -121,19 +144,25 @@ export async function resetData(ctx: TestContext) {
   ctx.stripe.sessions.length = 0;
   ctx.stripe.fail = false;
   ctx.google.nextIdToken = null;
+  ctx.mail.sent.length = 0;
   await publishGameVersion(ctx.prisma, { slug: 'classic-fruits', name: 'Classic Fruits', config: DEFAULT_GAME_CONFIG });
 }
 
 let userSeq = 0;
 
-/** Registers a fresh user and returns a supertest agent carrying its session cookie. */
+/**
+ * Registers a fresh user and confirms their email through the emailed link, as a
+ * player would; returns a supertest agent carrying the resulting session cookie.
+ */
 export async function registerPlayer(ctx: TestContext) {
   const n = ++userSeq;
   const agent = request.agent(ctx.app.getHttpServer());
-  const res = await agent
+  const email = `p${n}_${Date.now()}@test.dev`;
+  await agent
     .post('/api/v1/auth/register')
-    .send({ username: `player${n}_${Date.now() % 100000}`, email: `p${n}_${Date.now()}@test.dev`, password: 'correct-horse' })
+    .send({ username: `player${n}_${Date.now() % 100000}`, email, password: 'correct-horse' })
     .expect(201);
+  const res = await agent.post('/api/v1/auth/verify-email').send({ token: ctx.mail.tokenFor(email, 'verify-email') }).expect(200);
   return { agent, user: res.body.user as { id: string; email: string; username: string } };
 }
 

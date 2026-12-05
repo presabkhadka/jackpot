@@ -11,6 +11,8 @@ const production = {
   STRIPE_SECRET_KEY: 'sk_live_abc',
   STRIPE_WEBHOOK_SECRET: 'whsec_abc',
   MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  SMTP_URL: 'smtps://resend:key@smtp.resend.com:465',
+  MAIL_FROM: 'Fruit Machine <no-reply@example.com>',
 };
 
 describe('validateEnv', () => {
@@ -37,6 +39,8 @@ describe('validateEnv', () => {
     ['TRUST_PROXY_HOPS of 0', { TRUST_PROXY_HOPS: '0' }, /TRUST_PROXY_HOPS: must be at least 1/],
     ['webhook secret', { STRIPE_WEBHOOK_SECRET: '' }, /STRIPE_WEBHOOK_SECRET: is required/],
     ['stripe key', { STRIPE_SECRET_KEY: '' }, /STRIPE_SECRET_KEY: is required/],
+    ['SMTP_URL', { SMTP_URL: '' }, /SMTP_URL: is required/],
+    ['MAIL_FROM', { MAIL_FROM: 'Fruit Machine <no-reply@localhost>' }, /MAIL_FROM: must be a real sender/],
     ['MFA key', { MFA_ENCRYPTION_KEY: '' }, /MFA_ENCRYPTION_KEY: is required/],
     ['MFA key size', { MFA_ENCRYPTION_KEY: Buffer.alloc(16).toString('base64') }, /MFA_ENCRYPTION_KEY: must be 32 bytes/],
   ])('refuses to start in production with an unsafe %s', (_name, override, message) => {

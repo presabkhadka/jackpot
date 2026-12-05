@@ -19,14 +19,15 @@ Requirements: Node 24, pnpm 12, Docker (with Compose).
 ```bash
 pnpm install
 cp apps/api/.env.example apps/api/.env
-pnpm db:up            # Postgres on :5434, Redis on :6380 (docker-compose)
+pnpm db:up            # Postgres :5434, Redis :6380, Mailpit :1025/:8025 (docker-compose)
 pnpm db:migrate       # apply migrations
 pnpm db:seed          # publish the "classic-fruits" game (v1)
 pnpm dev              # web :3000, admin :3001, API :4000
 pnpm admin:grant you@example.com   # make an existing account an admin
 ```
 
-Open http://localhost:3000, create a player and spin. The web app proxies `/api/v1/*` to the
+Open http://localhost:3000, create a player and spin. Sign-up emails a confirmation link: in
+development every email lands in Mailpit at http://localhost:8025. The web app proxies `/api/v1/*` to the
 API (`API_URL` in `apps/web/.env.local`, see `apps/web/.env.example`), so the session cookie is
 same-origin.
 
@@ -56,8 +57,10 @@ SameSite=Lax), so browsers must send credentials (`credentials: 'include'`).
 
 | Method | Path                              | Auth | Notes |
 | ------ | --------------------------------- | ---- | ----- |
-| POST   | `/auth/register`                  | –    | `{username, email, password}` → user + 1000 starting credits; sets the cookie |
-| POST   | `/auth/login`                     | –    | `{email, password}`; sets the cookie |
+| POST   | `/auth/register`                  | –    | `{username, email, password}` → `{status: 'VERIFY_EMAIL', email}`; emails a confirmation link, no session yet |
+| POST   | `/auth/verify-email`              | –    | `{token}` from the link → user + balance; confirms the email and sets the cookie |
+| POST   | `/auth/resend-verification`       | –    | `{email}` → 204 always (no account enumeration); at most one email a minute |
+| POST   | `/auth/login`                     | –    | `{email, password}`; sets the cookie. 403 `EMAIL_NOT_VERIFIED` until the email is confirmed |
 | POST   | `/auth/logout`                    | –    | Revokes the session server-side |
 | GET    | `/player/me`                      | ✓    | Profile + balance |
 | GET    | `/player/stats`                   | ✓    | Spins, wins, wagered, rewards, biggest win |
@@ -132,6 +135,15 @@ See `apps/api/.env.example` for every variable. Key ones: `DATABASE_URL`, `REDIS
 `SESSION_TTL_SECONDS`, `COOKIE_SECURE` (defaults to on in production), `SPIN_RATE_LIMIT_PER_SECOND`,
 `AUTH_RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HOPS`. Google and Stripe are optional: leave their
 variables empty and the Google button and the credit store simply don't show.
+
+### Email
+
+The API sends sign-up confirmation (and password reset) emails over SMTP, so any provider works:
+set `SMTP_URL` (e.g. `smtps://resend:<api-key>@smtp.resend.com:465`) and `MAIL_FROM`. In
+development it defaults to the Mailpit container (`smtp://localhost:1025`, inbox at
+http://localhost:8025). Password accounts can't sign in until they open the link (single use,
+24 hours; asking again cancels the old link). Google accounts are verified by Google. Accounts
+that existed before verification was added count as verified.
 
 ### Sign in with Google
 

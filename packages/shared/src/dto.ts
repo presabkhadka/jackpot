@@ -149,6 +149,8 @@ export type ApiErrorCode =
   | 'SLUG_TAKEN'
   | 'ACCOUNT_SUSPENDED'
   | 'ACCOUNT_LOCKED'
+  | 'EMAIL_NOT_VERIFIED'
+  | 'INVALID_TOKEN'
   | 'MFA_REQUIRED'
   | 'MFA_SETUP_REQUIRED'
   | 'MFA_ALREADY_ENABLED'
@@ -160,6 +162,12 @@ export interface ApiError {
   code: ApiErrorCode;
   message: string;
   details?: unknown;
+}
+
+/** Sign-up doesn't sign in: the player confirms their email first (link sent to `email`). */
+export interface RegisterResponse {
+  status: 'VERIFY_EMAIL';
+  email: string;
 }
 
 // ---------- Admin two-factor sign-in ----------

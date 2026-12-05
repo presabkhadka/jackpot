@@ -30,6 +30,8 @@ are unsafe, and prints every problem at once.
 | `MFA_ENCRYPTION_KEY`    | `openssl rand -base64 32`, kept secret and backed up (enforced)     |
 | `STRIPE_SECRET_KEY`     | live key `sk_live_…` (or a restricted `rk_live_…` key)              |
 | `STRIPE_WEBHOOK_SECRET` | the live endpoint's `whsec_…` (enforced whenever Stripe is on)      |
+| `SMTP_URL`              | your provider's SMTP URL, e.g. `smtps://resend:<key>@smtp.resend.com:465` (enforced) |
+| `MAIL_FROM`             | a real sender on a domain with SPF/DKIM set up (enforced)           |
 | `INITIAL_CREDITS`       | `0` unless sign-up credits are intended (any value farms per account) |
 | `DATABASE_URL`, `REDIS_URL` | managed Postgres / Redis, with TLS and backups                  |
 

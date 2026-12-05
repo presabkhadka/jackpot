@@ -20,6 +20,14 @@ export const loginSchema = z.object({
 });
 export type LoginRequest = z.infer<typeof loginSchema>;
 
+/** "Resend verification email" / "Forgot password": just the address. */
+export const emailOnlySchema = z.object({ email: z.email().trim().toLowerCase().max(254) });
+export type EmailOnlyRequest = z.infer<typeof emailOnlySchema>;
+
+/** A single-use token from an emailed link. */
+export const emailTokenSchema = z.object({ token: z.string().min(20).max(200) });
+export type EmailTokenRequest = z.infer<typeof emailTokenSchema>;
+
 /** A 6-digit code from an authenticator app (spaces allowed, as apps display "123 456"). */
 export const mfaCodeSchema = z.object({
   code: z
