@@ -12,6 +12,7 @@ import {
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import {
+  adminGrantCreditsSchema,
   adminPageQuerySchema,
   adminTransactionsQuerySchema,
   adminPlayersQuerySchema,
@@ -21,6 +22,8 @@ import {
   publishGameSchema,
   uuidParamSchema,
   type AdminCreditPackDto,
+  type AdminGrantCreditsRequest,
+  type AdminGrantResultDto,
   type AdminGameDto,
   type AdminOverviewDto,
   type AdminPlayerDto,
@@ -126,6 +129,15 @@ export class AdminController {
     @Query({ schema: adminPlayersQuerySchema }) query: AdminPlayersQuery,
   ): Promise<Page<AdminPlayerDto>> {
     return this.admin.listPlayers(query);
+  }
+
+  @Post('players/:userId/credits')
+  grantCredits(
+    @CurrentUserId() adminId: string,
+    @Param('userId', { schema: uuidParamSchema }) userId: string,
+    @Body({ schema: adminGrantCreditsSchema }) body: AdminGrantCreditsRequest,
+  ): Promise<AdminGrantResultDto> {
+    return this.admin.grantCredits(adminId, userId, body);
   }
 
   @Post('players/:userId/unsuspend')

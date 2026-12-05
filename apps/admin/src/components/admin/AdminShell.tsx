@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
   Cherry,
+  Gift,
   Gauge,
   LogOut,
   Package,
@@ -40,6 +41,7 @@ const NAV = [
   { href: '/game', label: 'Game config', icon: SlidersHorizontal },
   { href: '/packs', label: 'Credit packs', icon: Package },
   { href: '/players', label: 'Players', icon: Users },
+  { href: '/credits', label: 'Give credits', icon: Gift },
   { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { href: '/audit', label: 'Audit log', icon: ScrollText },
 ] as const;

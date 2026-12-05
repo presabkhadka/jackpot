@@ -341,6 +341,65 @@ describe('admin (integration)', () => {
     });
   });
 
+  describe('give credits', () => {
+    it('credits the player through the ledger and audits it', async () => {
+      const { agent: admin } = await registerAdmin(ctx);
+      const p = await registerPlayer(ctx);
+      const before = (await p.agent.get('/api/v1/wallet')).body.balance as number;
+
+      const res = await admin
+        .post(`/api/v1/admin/players/${p.user.id}/credits`)
+        .send({ amount: 1000, reason: 'Goodwill after an outage' })
+        .expect(201);
+      expect(res.body).toEqual({
+        userId: p.user.id,
+        username: p.user.username,
+        amount: 1000,
+        balance: before + 1000,
+      });
+
+      expect((await p.agent.get('/api/v1/wallet')).body.balance).toBe(before + 1000);
+      expect(
+        (await p.agent.get('/api/v1/wallet/transactions')).body.items[0],
+      ).toMatchObject({
+        type: 'ADMIN_ADJUSTMENT',
+        amount: 1000,
+        balanceAfter: before + 1000,
+        description: 'Admin grant: Goodwill after an outage',
+      });
+      const audit = await ctx.prisma.adminAuditLog.findFirstOrThrow({
+        where: { action: 'player.grant_credits' },
+      });
+      expect(audit).toMatchObject({ entityId: p.user.id });
+      expect(audit.after).toMatchObject({ amount: 1000, reason: 'Goodwill after an outage' });
+      const mismatches = await ctx.prisma.$queryRaw<unknown[]>`
+        SELECT w.id FROM wallets w LEFT JOIN wallet_transactions t ON t.wallet_id = w.id
+        GROUP BY w.id, w.balance HAVING w.balance <> COALESCE(SUM(t.amount), 0)`;
+      expect(mismatches).toEqual([]);
+    });
+
+    it('validates the amount and reason, and only admins can give', async () => {
+      const { agent: admin } = await registerAdmin(ctx);
+      const p = await registerPlayer(ctx);
+      const url = `/api/v1/admin/players/${p.user.id}/credits`;
+      for (const body of [
+        { amount: 0, reason: 'zero' },
+        { amount: -5, reason: 'negative' },
+        { amount: 1.5, reason: 'fraction' },
+        { amount: 100_001, reason: 'too many' },
+        { amount: 10, reason: '' },
+      ]) {
+        await admin.post(url).send(body).expect(400);
+      }
+      await admin
+        .post('/api/v1/admin/players/00000000-0000-7000-8000-000000000000/credits')
+        .send({ amount: 10, reason: 'nobody' })
+        .expect(404);
+      await p.agent.post(url).send({ amount: 10, reason: 'self-service' }).expect(403);
+      expect(await ctx.prisma.walletTransaction.count({ where: { type: 'ADMIN_ADJUSTMENT' } })).toBe(0);
+    });
+  });
+
   describe('players & overview', () => {
     it('lists and searches players, and summarises the day', async () => {
       const { agent } = await registerAdmin(ctx);

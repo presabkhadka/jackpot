@@ -6,6 +6,8 @@ import {
   type GameConfig,
 } from '@jackpot/game-engine';
 import type {
+  AdminGrantCreditsRequest,
+  AdminGrantResultDto,
   AdminCreditPackDto,
   AdminGameDto,
   AdminOverviewDto,
@@ -22,6 +24,7 @@ import type {
   PublishResultDto,
 } from '@jackpot/shared';
 import { ApiException } from '../../common/api-exception.js';
+import { WalletService } from '../wallet/wallet.service.js';
 import { toCredits } from '../../common/credits.js';
 import { uuidv7 } from '../../common/uuidv7.js';
 import {
@@ -54,7 +57,10 @@ const startOfToday = () => {
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly wallets: WalletService,
+  ) {}
 
   // ---------- Audit ----------
 
@@ -81,6 +87,54 @@ export class AdminService {
           after === undefined || after === null ? undefined : snapshot(after),
       },
     });
+  }
+
+  /**
+   * Gives a player free credits: an ADMIN_ADJUSTMENT ledger row through
+   * WalletService and an audit entry, in one transaction. Credits can only be
+   * played, never cashed out.
+   */
+  async grantCredits(
+    adminId: string,
+    userId: string,
+    body: AdminGrantCreditsRequest,
+  ): Promise<AdminGrantResultDto> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, wallet: { select: { id: true } } },
+    });
+    if (!user?.wallet) {
+      throw new ApiException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Player not found');
+    }
+    const walletId = user.wallet.id;
+    const balance = await this.prisma.$transaction(async (tx) => {
+      const credited = await this.wallets.credit(tx, walletId, {
+        type: 'ADMIN_ADJUSTMENT',
+        amount: BigInt(body.amount),
+        description: `Admin grant: ${body.reason}`,
+      });
+      await tx.adminAuditLog.create({
+        data: {
+          id: uuidv7(),
+          adminId,
+          action: 'player.grant_credits',
+          entityType: 'user',
+          entityId: userId,
+          after: snapshot({
+            amount: body.amount,
+            reason: body.reason,
+            balance: credited.balance,
+          }),
+        },
+      });
+      return credited.balance;
+    });
+    return {
+      userId,
+      username: user.username,
+      amount: body.amount,
+      balance: toCredits(balance),
+    };
   }
 
   /** Lifts a suspension (e.g. the player repaid, or the dispute was won). Credits taken back stay taken. */

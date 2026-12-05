@@ -121,3 +121,11 @@ export type AdminTransactionsQuery = z.infer<
   typeof adminTransactionsQuerySchema
 >;
 export type AdminPlayersQuery = AdminPageQuery;
+
+/** Admin "Give credits": a positive whole amount and a reason for the audit log. */
+export const MAX_ADMIN_GRANT = 100_000;
+export const adminGrantCreditsSchema = z.object({
+  amount: z.number().int().positive().max(MAX_ADMIN_GRANT),
+  reason: z.string().trim().min(3, 'Say why (for the audit log)').max(120),
+});
+export type AdminGrantCreditsRequest = z.infer<typeof adminGrantCreditsSchema>;

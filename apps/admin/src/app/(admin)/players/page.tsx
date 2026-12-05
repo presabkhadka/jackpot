@@ -98,6 +98,9 @@ function Players() {
               <TableHead className="text-right">Net</TableHead>
               <TableHead className="text-right">Purchases</TableHead>
               <TableHead>Joined</TableHead>
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -174,12 +177,21 @@ function Players() {
                 <TableCell className="text-muted-foreground">
                   {when(p.createdAt)}
                 </TableCell>
+                <TableCell className="text-right">
+                  <Button asChild size="sm" variant="outline">
+                    <Link
+                      href={`/credits?player=${encodeURIComponent(p.username)}`}
+                    >
+                      Give credits
+                    </Link>
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
             {players.isSuccess && rows.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={9}
+                  colSpan={10}
                   className="text-center text-muted-foreground"
                 >
                   {q ? `No players match “${q}”.` : 'No players yet.'}

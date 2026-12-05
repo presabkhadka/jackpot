@@ -191,6 +191,9 @@ minutes, whichever IPs they come from (on top of the per-IP rate limit).
   can be made live again.
 - **Credit packs**: create, edit, put on or take off sale. Packs are never deleted.
 - **Players** and **Audit log**.
+- **Give credits**: give a player free credits (up to 100,000 at a time) with a reason. It goes
+  through the wallet as an `ADMIN_ADJUSTMENT` ledger row and is written to the audit log. Also
+  reachable from each row on the Players page.
 - **Assistant**: chat with Claude (Vercel AI SDK UI `useChat` in the browser; the route handler
   calls Claude through `@anthropic-ai/sdk`, default model `claude-opus-5-5`). It can analyze configs
   and propose one as a card you load into the draft. It cannot publish anything. Set

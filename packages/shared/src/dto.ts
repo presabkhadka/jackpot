@@ -341,6 +341,14 @@ export interface AdminPlayerDto {
   createdAt: string;
 }
 
+export interface AdminGrantResultDto {
+  userId: string;
+  username: string;
+  amount: number;
+  /** The player's balance after the grant. */
+  balance: number;
+}
+
 export interface AuditEntryDto {
   id: string;
   admin: string;

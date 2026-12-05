@@ -1,6 +1,8 @@
 import type {
   AdminCreditPackDto,
   AdminGameDto,
+  AdminGrantCreditsRequest,
+  AdminGrantResultDto,
   AdminOverviewDto,
   AdminPlayerDto,
   AdminTransactionsPage,
@@ -120,6 +122,12 @@ export const api = {
   players: (q: string, pageNo: number, pageSize: number) =>
     request<Page<AdminPlayerDto>>(
       `/admin/players${page(undefined, { q, page: String(pageNo), pageSize: String(pageSize) })}`,
+    ),
+  grantCredits: (userId: string, body: AdminGrantCreditsRequest) =>
+    send<AdminGrantResultDto>(
+      'POST',
+      `/admin/players/${encodeURIComponent(userId)}/credits`,
+      body,
     ),
   unsuspend: (userId: string) =>
     send<void>(
